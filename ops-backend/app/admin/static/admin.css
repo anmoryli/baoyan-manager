@@ -1,12 +1,12 @@
 /* 保研全流程管理 · 运营后台 —— minimal styles, no build step. */
 
 :root {
-  --bg: #f5f6f8;
+  --bg: #f6f7f2;
   --panel: #ffffff;
   --border: #dfe3e8;
   --text: #1f2933;
-  --muted: #6b7785;
-  --primary: #1d4ed8;
+  --muted: #596961;
+  --primary: #20664f;
   --ok: #15803d;
   --ok-bg: #dcfce7;
   --danger: #b91c1c;
@@ -38,18 +38,18 @@ h2 { font-size: 16px; margin: 0 0 12px; }
   justify-content: space-between;
   gap: 16px;
   padding: 12px 24px;
-  background: #14213d;
+  background: #163d35;
   color: #fff;
 }
 .brand { color: #fff; font-weight: 600; font-size: 16px; }
 .brand span { margin-left: 8px; font-weight: 400; opacity: .75; }
 .brand:hover { text-decoration: none; }
 .nav { display: flex; align-items: center; gap: 18px; }
-.nav a { color: #d7deea; }
+.nav a { color: #d5e6dc; }
 .nav a.active, .nav a:hover { color: #fff; text-decoration: none; }
 .inline-form { display: inline; margin: 0; }
 .link-button {
-  background: none; border: none; padding: 0; color: #d7deea; cursor: pointer; font: inherit;
+  background: none; border: none; padding: 0; color: #d5e6dc; cursor: pointer; font: inherit;
 }
 .link-button:hover { color: #fff; }
 
@@ -75,7 +75,7 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin-bottom: 16px;
 }
@@ -149,7 +149,7 @@ input[type="search"] { min-width: 240px; }
 }
 .btn:hover { background: #f3f4f6; text-decoration: none; }
 .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
-.btn-primary:hover { background: #1e40af; }
+.btn-primary:hover { background: #174b3c; }
 .btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
 .btn-danger:hover { background: #991b1b; }
 .btn-plain { background: transparent; }
@@ -182,3 +182,22 @@ input[type="search"] { min-width: 240px; }
 .purge-form { margin-top: 8px; }
 .checkbox { display: flex; align-items: center; gap: 8px; margin-bottom: 16px; }
 .actions { display: flex; gap: 12px; }
+
+/* 仪表盘常用入口与窄屏布局 */
+.section-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:16px }
+.section-head :is(h1,h2) { margin:0 }
+.card, .panel, .login-card { border-radius:14px; box-shadow:0 2px 6px #163d3506 }
+.card-value { margin-top:8px; font-variant-numeric:tabular-nums }
+.nav a.active { background:#ffffff1f; padding:6px 12px; border-radius:8px }
+.login-card { max-width:408px; padding:32px; margin-top:10vh; border-top:4px solid var(--primary) }
+.login-card :is(input,button) { min-height:42px }
+@media (max-width:760px) {
+  .topbar, .nav { flex-wrap:wrap; gap:12px }
+  .container, .topbar { padding:16px }
+  .cards { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .grid-2 { grid-template-columns:minmax(0,1fr) }
+  .panel { overflow:auto }
+  .filters input { max-width:100% }
+}
+a.card:hover { border-color: var(--primary); text-decoration: none }
+a.card .card-label::after { content: ' ↗'; color: var(--primary) }

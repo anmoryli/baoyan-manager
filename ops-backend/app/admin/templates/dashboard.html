@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}仪表盘{% endblock %}
 {% block content %}
-<h1>仪表盘</h1>
+<div class="section-head">
+  <h1>仪表盘</h1>
+  <a class="btn btn-primary" href="{{ url_for('admin.users') }}">查看用户</a>
+</div>
 
 <div class="cards">
   <div class="card">
@@ -20,20 +23,47 @@
     <div class="card-label">近 24 小时同步成功</div>
     <div class="card-value text-ok">{{ stats.sync_ok_24h }}</div>
   </div>
-  <div class="card">
+  <a class="card" href="{{ url_for('admin.sync_logs', result='error') }}">
     <div class="card-label">近 24 小时同步失败</div>
     <div class="card-value text-error">{{ stats.sync_failed_24h }}</div>
-  </div>
-  <div class="card">
+  </a>
+  <a class="card" href="{{ url_for('admin.users', delete='yes') }}">
     <div class="card-label">待处理的删除申请</div>
     <div class="card-value {% if stats.delete_pending %}text-error{% endif %}">{{ stats.delete_pending }}</div>
-  </div>
+  </a>
 </div>
 
 <p class="muted">
   累计申请记录 {{ stats.applications }} 条 · 共享问答 {{ stats.ai_messages }} 条 ·
   最近一次成功同步：{{ stats.last_sync_ok_at | beijing }}
 </p>
+
+<section class="panel">
+  <div class="section-head">
+    <h2>最近同步</h2>
+    <a href="{{ url_for('admin.sync_logs') }}">全部日志 →</a>
+  </div>
+  {% if recent_logs %}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>北京时间</th><th>用户 ID</th><th>结果</th><th class="num">申请</th><th class="num">问答</th></tr></thead>
+        <tbody>
+          {% for log in recent_logs %}
+          <tr>
+            <td>{{ log.created_at | beijing }}</td>
+            <td class="mono"><a href="{{ url_for('admin.user_detail', user_id=log.user_id) }}">{{ log.user_id }}</a></td>
+            <td><span class="badge {{ 'badge-ok' if log.result == 'ok' else 'badge-danger' if log.result == 'error' else 'badge-muted' }}">{{ result_labels.get(log.result, log.result) }}</span></td>
+            <td class="num">{{ log.applications_count }}</td>
+            <td class="num">{{ log.ai_messages_count }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p class="empty">学生端授权并完成同步后，这里会显示最近六条记录。</p>
+  {% endif %}
+</section>
 
 <div class="grid-2">
   <section class="panel">

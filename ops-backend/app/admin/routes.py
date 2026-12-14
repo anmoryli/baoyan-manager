@@ -164,6 +164,8 @@ def dashboard():
     return render_template(
         "dashboard.html",
         stats=queries.dashboard_stats(db),
+        recent_logs=queries.list_sync_logs(db, result="all", user_id="", page=1, per_page=6)[0],
+        result_labels=LOG_RESULT_FILTERS,
         top_schools=queries.top_schools(db),
         status_distribution=queries.status_distribution(db),
     )
