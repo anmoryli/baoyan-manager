@@ -35,7 +35,8 @@ def _read(path: Path) -> dict:
 
 def load_config() -> dict:
     cfg = {"base_url": "", "api_key": "", "model": "", "timeout": 120}
-    cfg.update({k: v for k, v in _read(BUNDLED_CONFIG).items() if k in cfg})
+    bundled = _read(BUNDLED_CONFIG)
+    cfg.update({k: v for k, v in bundled.items() if k in cfg})
     cfg.update({k: v for k, v in _read(RUNTIME_CONFIG).items() if k in cfg})
     for key, env in (("base_url", "BYQ_AI_BASE_URL"), ("api_key", "BYQ_AI_API_KEY"), ("model", "BYQ_AI_MODEL")):
         if os.environ.get(env):
@@ -43,6 +44,9 @@ def load_config() -> dict:
     cfg["base_url"] = (cfg.get("base_url") or "").strip().rstrip("/")
     cfg["api_key"] = (cfg.get("api_key") or "").strip()
     cfg["model"] = (cfg.get("model") or "").strip()
+    # 用户切换到其他服务时，随包密钥只能发给原来的接口。
+    if cfg["api_key"] and cfg["api_key"] == bundled.get("api_key") and cfg["base_url"] != bundled.get("base_url", "").rstrip("/"):
+        cfg["api_key"] = ""
     return cfg
 
 
