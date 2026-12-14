@@ -45,8 +45,23 @@ export default function Home() {
   }
   useEffect(() => {
     loadTasks()
-    api('/api/events/upcoming?limit=6').then((r) => setUpcoming(r.items)).catch(() => {})
+    api('/api/events/upcoming?limit=6').then((r) => setUpcoming(r.items)).catch(e => toast.push(e.message, 'err'))
   }, [])
+
+  // 先展开所在阶段，等任务渲染出来再滚动。
+  const locateTask = (id: number) => {
+    const stage = stages.find(s => s.tasks.some(t => t.id === id))
+    if (!stage) return
+    if (skipped.includes(stage.key)) setShowSkipped(true)
+    setOpen(o => ({ ...o, [stage.key]: true }))
+    setHighlight(id)
+    requestAnimationFrame(() => document.getElementById('task-' + id)?.scrollIntoView({ block: 'center', behavior: 'smooth' }))
+  }
+  useEffect(() => {
+    if (highlight === null) return
+    const timer = setTimeout(() => setHighlight(null), 2500)
+    return () => clearTimeout(timer)
+  }, [highlight])
 
   const act = (c: NextCard) => {
     const a = c.action
@@ -56,10 +71,7 @@ export default function Home() {
     else if (a.type === 'open_change') nav(`/notices?notice=${a.notice_id}`)
     else if (a.type === 'open_notices') nav('/notices')
     else if (a.type === 'open_tasks') {
-      const el = document.getElementById('tasks')
-      el?.scrollIntoView({ behavior: 'smooth' })
-      setHighlight(a.task_id)
-      setTimeout(() => setHighlight(null), 2500)
+      locateTask(a.task_id)
     }
   }
 
@@ -91,6 +103,7 @@ export default function Home() {
     try {
       await api(`/api/tasks/${editing.id}`, { method: 'PATCH', body: { title: editing.title, description: editing.description, due_date: editing.due_date || null } })
       setEditing(null)
+      refreshHome()
       loadTasks()
     } catch (e: any) {
       toast.push(e.message, 'err')
@@ -124,6 +137,14 @@ export default function Home() {
   const today = new Date()
   const todayLabel = `${today.getMonth() + 1}月${today.getDate()}日 ${weekday(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`)}`
 
+  // 日期按电脑本地时间比较，跳过的阶段不计入进度。
+  const day = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+  const tasks = stages.filter(s => !skipped.includes(s.key)).flatMap(s => s.tasks)
+  const done = tasks.filter(t => t.status === 'done').length
+  const due = tasks.filter(t => t.status !== 'done' && t.due_date && t.due_date <= day)
+    .sort((a, b) => a.due_date!.localeCompare(b.due_date!))
+  const percent = tasks.length ? Math.round(done * 100 / tasks.length) : 0
+
   if (loading) return <Loading large />
 
   return (
@@ -149,6 +170,25 @@ export default function Home() {
         </div>
       </div>
 
+      <div className="overview">
+        <button className="summary progress-tile" onClick={() => document.getElementById('tasks')?.scrollIntoView()}>
+          <span>任务进度</span><strong>{percent}%</strong>
+          <span className="meter"><i style={{ width: percent + '%' }} /></span>
+        </button>
+        <button className="summary" onClick={() => nav('/applications')}><span>进行中的申请</span><strong>{stats.active_applications ?? 0}</strong><ArrowRight size={16}/></button>
+        <button className="summary" onClick={() => nav('/materials')}><span>材料库文件</span><strong>{stats.materials ?? 0}</strong><ArrowRight size={16}/></button>
+        <button className="summary" onClick={() => nav('/notices?favorite=1')}><span>收藏的通知</span><strong>{stats.favorites ?? 0}</strong><ArrowRight size={16}/></button>
+      </div>
+      {due.length > 0 && <section className="card daily">
+        <h2>今日待办 · {due.length}</h2>
+        <div className="due-list">{due.map(t => (
+          <button key={t.id} onClick={() => locateTask(t.id)}>
+            <span className={cx('tag', t.due_date === day ? 'info' : 'err')}>{t.due_date === day ? '今天' : '逾期 ' + t.due_date}</span>
+            <span className="grow">{t.title}</span><ChevronRight size={15}/>
+          </button>
+        ))}</div>
+      </section>}
+
       {reminders && reminders.missed_count > 0 && (
         <div style={{ marginBottom: 14 }}>
           <Callout tone="warn" icon={<AlertTriangle size={16} />} action={<button className="btn sm" onClick={() => nav('/schedule?tab=mail')}>查看并补发</button>}>
@@ -173,27 +213,12 @@ export default function Home() {
         ))}
       </div>
 
-      <div className="grid-3" style={{ marginTop: 22 }}>
-        <div className="stat" onClick={() => nav('/applications')} style={{ cursor: 'pointer' }}>
-          <div className="num">{stats.active_applications ?? 0}</div>
-          <div className="label">进行中的申请</div>
-        </div>
-        <div className="stat" onClick={() => nav('/materials')} style={{ cursor: 'pointer' }}>
-          <div className="num">{stats.materials ?? 0}</div>
-          <div className="label">材料库文件</div>
-        </div>
-        <div className="stat" onClick={() => nav('/notices?favorite=1')} style={{ cursor: 'pointer' }}>
-          <div className="num">{stats.favorites ?? 0}</div>
-          <div className="label">收藏的通知</div>
-        </div>
-      </div>
-
       <div className="split" style={{ marginTop: 24, gridTemplateColumns: '1fr 300px' }}>
         <div id="tasks">
           <div className="row" style={{ marginBottom: 10 }}>
             <h2 style={{ flex: 1 }}>任务清单</h2>
             <span className="muted small">
-              已完成 {stats.tasks_done ?? 0} / {stats.tasks_total ?? 0}
+              已完成 {done} / {tasks.length}
             </span>
             {skipped.length > 0 && (
               <button className="btn sm ghost" onClick={() => setShowSkipped((s) => !s)}>
@@ -234,7 +259,7 @@ export default function Home() {
                       )}
                     </div>
                     {s.tasks.map((t) => (
-                      <div className={cx('task', t.status === 'done' && 'done')} key={t.id} style={highlight === t.id ? { background: 'var(--accent-soft)', borderRadius: 6 } : undefined}>
+                      <div className={cx('task', t.status === 'done' && 'done')} id={'task-' + t.id} key={t.id} style={highlight === t.id ? { background: 'var(--accent-soft)', borderRadius: 6 } : undefined}>
                         <input type="checkbox" checked={t.status === 'done'} onChange={() => toggleTask(t)} style={{ marginTop: 4, accentColor: 'var(--accent)' }} aria-label={t.title} />
                         <div className="title" onDoubleClick={() => setEditing({ ...t })}>
                           {t.title}
