@@ -276,7 +276,7 @@ export default function Home() {
                     ))}
                     {adding === s.key ? (
                       <div className="row" style={{ marginTop: 8 }}>
-                        <input className="input sm" autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="任务内容" onKeyDown={(e) => e.key === 'Enter' && addTask(s.key)} />
+                        <input className="input sm" autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="任务内容" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addTask(s.key)} />
                         <button className="btn sm primary" onClick={() => addTask(s.key)}>添加</button>
                         <button className="btn sm ghost" onClick={() => setAdding(null)}>取消</button>
                       </div>

@@ -342,7 +342,7 @@ export default function Applications() {
       >
         <div className="stack">
           <Field label="名称">
-            <input className="input" autoFocus value={nodeName} onChange={(e) => setNodeName(e.target.value)} placeholder={nodeModal?.kind === 'school' ? '如：浙江大学' : nodeModal?.kind === 'college' ? '如：计算机科学与技术学院' : '如：计算机科学与技术'} onKeyDown={(e) => e.key === 'Enter' && createNode()} />
+            <input className="input" autoFocus value={nodeName} onChange={(e) => setNodeName(e.target.value)} placeholder={nodeModal?.kind === 'school' ? '如：浙江大学' : nodeModal?.kind === 'college' ? '如：计算机科学与技术学院' : '如：计算机科学与技术'} onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && createNode()} />
           </Field>
           {nodeModal?.kind === 'school' && (
             <Field label="地区（可选）">
