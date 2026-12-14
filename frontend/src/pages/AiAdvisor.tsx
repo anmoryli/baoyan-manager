@@ -115,6 +115,7 @@ export default function AiAdvisor() {
   const [connected, setConnected] = useState(false)
   const [toolsVer, setToolsVer] = useState(0)
   const unsub = useRef<(() => void) | null>(null)
+  const selection = useRef(0)
   const liveRef = useRef<Live>(live)
   liveRef.current = live
   const chatRef = useRef<HTMLDivElement>(null)
@@ -124,17 +125,19 @@ export default function AiAdvisor() {
     try {
       const r = await api('/api/ai/runs?limit=30')
       setHistory(r.items)
-    } catch {
-      /* ignore */
+    } catch (e: any) {
+      toast.push(e.message, 'err')
     }
   }, [])
 
   useEffect(() => {
+    const initial = selection.current
     loadHistory()
     api('/api/ai/status').then((r) => {
-      if (r.active_run_id) attach(r.active_run_id, 0, true)
-    }).catch(() => {})
+      if (r.active_run_id && selection.current === initial) openRun(r.active_run_id)
+    }).catch(e => toast.push(e.message, 'err'))
     return () => {
+      selection.current++
       unsub.current?.()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,6 +149,8 @@ export default function AiAdvisor() {
     unsub.current = subscribe(`/api/ai/runs/${runId}/stream?after=${after}`, {
       onOpen: () => setConnected(true),
       onEvent: (type, d) => {
+        // 自动重连可能重放旧事件，同一段回答只追加一次。
+        if (d.seq && d.seq <= liveRef.current.lastSeq) return
         // 用 ref 串行应用事件，保证连续到达的事件不会丢
         const next = applyEvent(liveRef.current, type, d)
         liveRef.current = next
@@ -167,6 +172,7 @@ export default function AiAdvisor() {
   }
 
   const start = async (kind: '定位' | '问答', question?: string) => {
+    if (running || starting || !ai.configured) return
     const q = (question ?? input).trim()
     if (kind === '问答' && !q) {
       toast.push('请先输入问题', 'err')
@@ -175,8 +181,9 @@ export default function AiAdvisor() {
     setStarting(true)
     try {
       const r = await api('/api/ai/runs', { body: { kind, question: q } })
-      setLive({ ...EMPTY, runId: r.run_id, kind, question: q || '请根据我的档案和本地通知，给出院校定位建议。', status: 'running', createdAt: new Date().toISOString() })
-      setInput('')
+      selection.current++
+      setLive(liveRef.current = { ...EMPTY, runId: r.run_id, kind, question: q || '请根据我的档案和本地通知，给出院校定位建议。', status: 'running', createdAt: new Date().toISOString() })
+      if (question === undefined) setInput(current => current === input ? '' : current)
       setChatPinned(true)
       attach(r.run_id, 0)
     } catch (e: any) {
@@ -199,7 +206,9 @@ export default function AiAdvisor() {
     if (!live.runId) return
     try {
       const r = await api(`/api/ai/runs/${live.runId}/retry`, { method: 'POST' })
-      setLive({ ...EMPTY, runId: r.run_id, kind: live.kind, question: live.question, status: 'running', createdAt: new Date().toISOString() })
+      selection.current++
+      setLive(liveRef.current = { ...EMPTY, runId: r.run_id, kind: live.kind, question: live.question, status: 'running', createdAt: new Date().toISOString() })
+      setChatPinned(true)
       attach(r.run_id, 0)
     } catch (e: any) {
       toast.push(e.message, 'err')
@@ -218,17 +227,23 @@ export default function AiAdvisor() {
   }
 
   const openRun = async (id: string) => {
-    unsub.current?.()
-    unsub.current = null
-    setConnected(false)
+    const request = ++selection.current
     try {
       const r = await api(`/api/ai/runs/${id}`)
+      if (request !== selection.current) return
+      unsub.current?.()
+      unsub.current = null
+      setConnected(false)
       let s: Live = { ...EMPTY, runId: id, kind: r.run.kind, question: r.run.question, createdAt: r.run.created_at }
       for (const e of r.events) s = applyEvent(s, e.type, e.data)
       s.status = r.run.status === 'running' ? 'running' : r.run.status
       if (r.run.error) s.error = r.run.error
       if (!s.recs.length && r.recommendations.length) s.recs = r.recommendations
+      setChatPinned(true)
+      liveRef.current = s
       setLive(s)
+      // 历史快照只包含已经生成的部分，继续订阅剩余回答。
+      if (s.status === 'running') attach(id, s.lastSeq, true)
       setToolsVer((v) => v + 1)
     } catch (e: any) {
       toast.push(e.message, 'err')
@@ -239,7 +254,19 @@ export default function AiAdvisor() {
   useEffect(() => {
     const el = chatRef.current
     if (el && chatPinned) el.scrollTop = el.scrollHeight
-  }, [live.answer, live.recs.length, chatPinned])
+  }, [live, chatPinned])
+
+  // 窗口缩放或多行输入会改变消息区高度。翻看旧消息时保留阅读位置。
+  useEffect(() => {
+    const el = chatRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() => {
+      if (chatPinned) el.scrollTop = el.scrollHeight
+      else if (el.scrollHeight <= el.clientHeight) setChatPinned(true)
+    })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [chatPinned])
   const onChatScroll = () => {
     const el = chatRef.current
     if (!el) return
@@ -280,7 +307,7 @@ export default function AiAdvisor() {
   }
 
   return (
-    <div className="main-inner wide" style={{ height: '100%', display: 'flex', flexDirection: 'column', paddingBottom: 24 }}>
+    <div className="main-inner wide advisor">
       <div className="page-head">
         <div className="grow">
           <h1>AI 定位</h1>
@@ -312,8 +339,8 @@ export default function AiAdvisor() {
         </div>
       )}
 
-      <div className="split" style={{ gridTemplateColumns: '230px minmax(0, 1fr)', flex: 1, minHeight: 0 }}>
-        <div style={{ overflowY: 'auto', maxHeight: '100%' }}>
+      <div className="advisor-body">
+        <div className="advisor-history">
           <div className="section-title" style={{ marginTop: 0 }}>历史记录</div>
           {history.length === 0 ? (
             <div className="small dim">还没有记录</div>
@@ -333,8 +360,8 @@ export default function AiAdvisor() {
           )}
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-          <div ref={chatRef} onScroll={onChatScroll} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', paddingRight: 6, minHeight: 240 }}>
+        <div className="advisor-thread">
+          <div className="advisor-messages" ref={chatRef} onScroll={onChatScroll}>
             {!live.runId ? (
               <div style={{ paddingTop: 30 }}>
                 <Empty title="从一个具体问题开始" desc="定位会读取你的档案和本机通知；问答可以问流程，也可以让它读你的材料。" />
@@ -380,34 +407,37 @@ export default function AiAdvisor() {
               </div>
             )}
           </div>
-          {!chatPinned && live.runId && (
-            <button className="btn sm soft back-latest" onClick={() => { setChatPinned(true); if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight }}>
-              <ArrowDown size={13} /> 回到最新
-            </button>
-          )}
-          <div className="composer" style={{ marginTop: 10 }}>
-            <textarea
-              style={{ minWidth: 0 }}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="输入问题，Enter 发送，Shift + Enter 换行…"
-              onKeyDown={(e) => {
-                // 输入法回车选词时，保留正在编辑的问题。
+          <div className="advisor-dock">
+            {!chatPinned && live.runId && (
+              <button className="btn sm soft back-latest" onClick={() => { setChatPinned(true); if (chatRef.current) chatRef.current.scrollTop = chatRef.current.scrollHeight }}>
+                <ArrowDown size={13} /> 回到最新
+              </button>
+            )}
+            <div className="composer">
+              <textarea
+                rows={1}
+                aria-label="输入问题"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="输入问题，Shift + Enter 换行…"
+                onKeyDown={(e) => {
+                  // 输入法回车选词时，保留正在编辑的问题。
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault()
-                  start('问答')
-                }
-              }}
-            />
-            <button className="btn" onClick={() => start('问答')} disabled={running || starting || !ai.configured}>
-              <MessageSquare size={14} /> 提问
-            </button>
-            <button className="btn primary" onClick={() => start('定位')} disabled={running || starting || !ai.configured}>
-              <Compass size={14} /> {starting ? '启动中…' : '开始定位'}
-            </button>
-          </div>
-          <div className="small dim" style={{ marginTop: 6 }}>
-            回答由你配置的模型接口生成；招生条件以官网原文为准，AI 的判断仅供参考。
+                    e.preventDefault()
+                    start('问答')
+                  }
+                }}
+              />
+              <div className="composer-actions">
+                <button className="btn ghost" onClick={() => start('定位')} disabled={running || starting || !ai.configured}>
+                  <Compass size={15} /> 开始定位
+                </button>
+                <button className="btn primary" onClick={() => start('问答')} disabled={!input.trim() || running || starting || !ai.configured}>
+                  <MessageSquare size={14} /> 发送
+                </button>
+              </div>
+            </div>
+            <div className="small dim advisor-note">招生条件以学校官网为准。</div>
           </div>
         </div>
       </div>
@@ -446,7 +476,6 @@ function ToolPanel({ live, connected, onStop, onRetry, onDisconnect, onReconnect
   useEffect(() => {
     const el = scroller()
     if (!el) return
-    el.addEventListener('scroll', onScroll)
     el.addEventListener('scroll', onScroll)
     return () => el.removeEventListener('scroll', onScroll)
   }, [])
