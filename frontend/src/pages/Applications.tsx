@@ -59,6 +59,8 @@ export default function Applications() {
   const { refreshHome } = useApp()
   const { open } = usePanel()
   const [tree, setTree] = useState<any[]>([])
+  const [board, setBoard] = useState(false)
+  const [query, setQuery] = useState('')
   const [flat, setFlat] = useState<any[]>([])
   const [app, setApp] = useState<Application | null>(null)
   const [loading, setLoading] = useState(true)
@@ -96,6 +98,11 @@ export default function Applications() {
     const focus = sp.get('focus')
     if (focus && app) setTab('items')
   }, [sp, app])
+
+  // 按实际状态分栏，列表和看板共用搜索结果。
+  const matches = flat.filter(a => [a.school_name, a.college_name, a.program_name, a.batch, a.status]
+    .join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+  const statuses = Array.from(new Set(matches.map(a => a.status)))
 
   const select = (aid: number) => {
     setSp({})
@@ -276,13 +283,31 @@ export default function Applications() {
               <div className="card">
                 <div className="card-title">
                   <span className="grow">全部申请</span>
-                  <span className="small dim">{flat.length} 份</span>
+                  <span className="small dim">{matches.length} 份</span>
                 </div>
+                {flat.length > 0 && <div className="row" style={{marginBottom:14}}>
+                  <input type="search" className="input grow" aria-label="搜索申请" placeholder="搜索院校、方向、批次或状态" value={query} onChange={e => setQuery(e.target.value)} />
+                  <button className="btn" onClick={() => setBoard(!board)}>{board ? '切换列表' : '切换看板'}</button>
+                </div>}
                 {flat.length === 0 ? (
                   <Empty title="还没有申请" desc="可以从“保研通知”里一键创建，或点右上角“新建申请”。" />
+                ) : !matches.length ? <Empty title="没有匹配的申请" desc="试试学校简称以外的关键词，或清空搜索框。" /> : board ? (
+                  <div className="board">
+                    {statuses.map(status => <section key={status}>
+                      <h3>{status}</h3>
+                      {matches.filter(a => a.status === status).map(a => (
+                        <button key={a.id} onClick={() => select(a.id)}>
+                          <b>{a.school_name} · {a.college_name}</b>
+                          <span className="muted small">{a.program_name} · {a.batch}</span>
+                          {a.deadline && <span className="small">截止 {a.deadline} · {countdown(a.deadline).text}</span>}
+                          {a.missing > 0 && <span className="tag err">缺 {a.missing} 项材料</span>}
+                        </button>
+                      ))}
+                    </section>)}
+                  </div>
                 ) : (
                   <div className="stack">
-                    {flat.map((a) => {
+                    {matches.map((a) => {
                       const cd = countdown(a.deadline)
                       return (
                         <div key={a.id} className="list-item" onClick={() => select(a.id)}>

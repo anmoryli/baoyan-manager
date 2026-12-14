@@ -390,9 +390,10 @@ export default function AiAdvisor() {
               style={{ minWidth: 0 }}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              placeholder="问点什么，或直接点“开始定位”…"
+              placeholder="输入问题，Enter 发送，Shift + Enter 换行…"
               onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey) {
+                // 输入法回车选词时，保留正在编辑的问题。
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                   e.preventDefault()
                   start('问答')
                 }

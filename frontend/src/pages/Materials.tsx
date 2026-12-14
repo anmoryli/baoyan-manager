@@ -1225,7 +1225,7 @@ export default function Materials() {
       <div className="filter-bar" style={{ marginTop: 14 }}>
         <div className="row" style={{ flex: '1 1 220px', minWidth: 200, gap: 6 }}>
           <Search size={15} className="dim" style={{ flex: '0 0 auto' }} />
-          <input className="input grow" placeholder="搜索名称、文件名、备注或正文" value={qInput} onChange={(e) => setQInput(e.target.value)} aria-label="关键词" />
+          <input className="input grow" type="search" placeholder="搜索名称、文件名、备注或正文" value={qInput} onChange={(e) => setQInput(e.target.value)} aria-label="关键词" />
         </div>
         <select className="select" value={category} aria-label="类别" onChange={(e) => setCategory(e.target.value)}>
           <option value="">全部类别</option>

@@ -1402,7 +1402,7 @@ export default function Notices() {
               <Search size={15} className="dim" style={{ flex: '0 0 auto' }} />
               <input
                 className="input grow"
-                placeholder="搜索标题、学校、学院或正文"
+                type="search" placeholder="搜索标题、学校、学院或正文"
                 value={qInput}
                 onChange={(e) => setQInput(e.target.value)}
                 aria-label="关键词"

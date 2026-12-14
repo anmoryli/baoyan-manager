@@ -191,7 +191,7 @@ export default function Profile() {
     <div className="main-inner">
       <div className="page-head">
         <div className="grow">
-          <h1>个人档案</h1>
+          <h1>个人档案 <span className="tag info">已填 {fields.filter(f => values[f.key]?.trim()).length} / {fields.length} 项</span></h1>
           <div className="page-desc">档案用于预填申请字段、比对招生条件和 AI 定位。填写后自动保存到本机。</div>
         </div>
         <div className="page-actions">
