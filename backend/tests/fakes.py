@@ -148,12 +148,14 @@ class OfficialPage:
     def __init__(self, html: str, delay: float = 0.0) -> None:
         self.html = html
         self.delay = delay
+        self.responding = threading.Event()
         outer = self
 
         class H(BaseHTTPRequestHandler):
             def do_GET(self):  # noqa: N802
                 if outer.delay:
                     time.sleep(outer.delay)
+                outer.responding.set()
                 body = outer.html.encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")

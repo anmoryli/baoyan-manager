@@ -12,6 +12,7 @@ import re
 import socket
 import sqlite3
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -24,7 +25,8 @@ from byq.services import sync
 from tests.fakes import make_memory_keyring
 
 OPS_DIR = Path(__file__).resolve().parents[2] / "ops-backend"
-OPS_PY = OPS_DIR / ".venv" / "bin" / "python"
+# Windows 用启动测试的解释器，避免执行随源码带来的 Unix 文件。
+OPS_PY = Path(sys.executable) if os.name == "nt" else OPS_DIR / ".venv" / "bin" / "python"
 SECRET = "独角兽验证短语ZQ7X9阿尔法七七四十九"
 
 

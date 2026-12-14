@@ -82,12 +82,11 @@ def test_positioning_run_streams_tools_and_answer(client, ai_env):
     run_id = r.get_json()["run_id"]
 
     # 1) 工具尚未结束，就能收到“正在核对…”的开始事件
-    t0 = time.time()
     first = read_events(client, run_id, stop_when=lambda e: e["event"] == "tool_start" and e["data"]["name"] == "verify_official_source")
     start = first[-1]
     assert start["data"]["title"].startswith("正在核对示例大学计算机科学与技术学院招生简章原文")
     assert start["data"]["run_id"] == run_id and start["data"]["seq"] == start["id"]
-    assert time.time() - t0 < 1.0  # 官方页面还在延迟响应中，说明开始事件先于工具结束到达
+    assert not page.responding.is_set()  # 直接检查网页是否已开始响应，排除模型冷启动耗时。
     assert not any(e["event"] == "tool_done" and e["data"]["tool_call_id"] == start["data"]["tool_call_id"] for e in first)
 
     # 2) 断线重连：从最后收到的序号继续，不重复
