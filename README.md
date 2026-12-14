@@ -1,0 +1,59 @@
+# 保研全流程管理
+
+面向第一次接触保研的本科生的 Windows 桌面应用：建档 → 发现通知 → 多校申请 → 材料复用 → 日程提醒 → AI 定位 → 确认录取 → 归档。
+
+- 学生端交付物：`dist/保研全流程管理.exe`（单文件，双击即用，无需安装 Python、Node.js、Office）
+- 运营后台：`ops-backend/`（独立项目，独立数据库与管理员登录，Docker 部署）
+- 本目录是开发工程（产品设计、源码、测试与打包脚本）。学生端不分发源码。
+
+## 技术结构
+
+| 部分 | 位置 | 说明 |
+|---|---|---|
+| 后端 | `backend/byq` | Python Flask + SQLite；PDF 合成用 PyMuPDF，OCR 用 RapidOCR（onnxruntime），邮件用 smtplib，凭据用系统凭据存储 |
+| 前端 | `frontend` | React + TypeScript + Vite；pdf.js 预览真实 PDF；构建产物在 `resources/static` |
+| 桌面外壳 | `electron` | Electron：启动后端、单实例、托盘、关闭行为、DOCX→PDF（docx-preview + printToPDF）、文件对话框 |
+| 资源 | `resources` | 前端静态文件、中文字体（Noto Sans SC，OFL）、图文手册、后端运行时 |
+| AI | `backend/byq/services/agent.py` | Deep Agents 单智能体 + 远程模型接口（OpenAI 兼容）。接口地址、密钥、模型名在 `backend/byq/data/ai_api.json`，默认留空 |
+| 运营后台 | `ops-backend` | Flask + SQLite，管理员浏览器登录，鉴权 HTTPS 接口 |
+
+## 开发运行（macOS / Linux）
+
+```bash
+cd backend && .venv/bin/python -m byq --port 8765 --no-services     # 后端
+cd frontend && npx vite                                             # 前端（代理到 8765）
+cd electron && npx electron .                                       # 桌面外壳（开发模式）
+```
+
+端到端检查与手册截图（驱动真实的 Electron 窗口）：
+
+```bash
+node build/automation/smoke.js            # 各页面冒烟
+node build/automation/e2e.js              # 通知→申请→材料→预览→导出→首页
+node build/automation/manual_capture.js /tmp/byq-manual <含真实通知的 data.db>
+backend/.venv/bin/python build/manual/make_manual.py
+```
+
+## 测试
+
+```bash
+cd backend && .venv/bin/python -m pytest tests -q      # 后端 18 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
+cd ops-backend && .venv/bin/python -m pytest -q        # 运营后台 141 项
+BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的自检
+```
+
+## Windows 打包
+
+```bash
+./build/package_win.sh all      # 前端 → 后端 → Electron → NSIS 单文件 EXE
+```
+
+- 后端：`build/make_win_backend.sh` 用 uv 交叉安装 Windows wheel，组装成自带 Windows Python 3.11 运行时的目录。
+  原计划用 PyInstaller 在 Wine 里打包，但该环境的 Wine 在模拟线程时崩溃（onnxruntime / pip），因此改为自带运行时；
+  对目标用户而言效果相同：不需要安装 Python。
+- Electron：`electron-builder --win dir --x64`（在 macOS 上完成）。
+- 单文件：`build/nsis/installer.nsi`，首次运行解包到 `%LOCALAPPDATA%\保研全流程管理\app-<版本>` 并显示进度，之后直接启动。
+
+## 已知限制
+
+见应用内「关于与帮助」。验证范围与未验证项见交付说明。

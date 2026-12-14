@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}确认清除 {{ user.user_id }}{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('admin.user_detail', user_id=user.user_id) }}">← 返回用户详情</a></p>
+<h1>确认清除用户数据</h1>
+
+<div class="alert alert-error">
+  此操作不可恢复：用户 <span class="mono">{{ user.user_id }}</span> 的全部数据（用户记录、资料、申请、AI 问答、同步状态、同步日志）将被永久删除。
+  删除后客户端需要重新注册（enroll）才能继续同步。
+</div>
+
+<table class="summary">
+  <tbody>
+    <tr><th>用户记录</th><td class="num">1</td></tr>
+    <tr><th>资料</th><td class="num">{{ counts.profiles }}</td></tr>
+    <tr><th>申请</th><td class="num">{{ counts.applications }}</td></tr>
+    <tr><th>AI 问答</th><td class="num">{{ counts.ai_messages }}</td></tr>
+    <tr><th>同步状态</th><td class="num">{{ counts.sync_state }}</td></tr>
+    <tr><th>同步日志</th><td class="num">{{ counts.sync_logs }}</td></tr>
+  </tbody>
+</table>
+
+{% if error %}<p class="alert alert-error">{{ error }}</p>{% endif %}
+
+<form method="post" action="{{ url_for('admin.purge', user_id=user.user_id) }}" class="purge-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <label class="checkbox">
+    <input type="checkbox" name="confirm" value="yes">
+    我已确认要永久删除该用户的全部数据
+  </label>
+  <div class="actions">
+    <button type="submit" class="btn btn-danger">永久删除</button>
+    <a class="btn btn-plain" href="{{ url_for('admin.user_detail', user_id=user.user_id) }}">取消</a>
+  </div>
+</form>
+{% endblock %}

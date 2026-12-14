@@ -1,0 +1,9 @@
+{
+  "name": "byq-automation",
+  "private": true,
+  "version": "1.0.0",
+  "description": "端到端检查与手册截图脚本（开发工具，不随 EXE 分发）",
+  "dependencies": {
+    "playwright-core": "^1.50.0"
+  }
+}

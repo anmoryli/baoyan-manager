@@ -1,0 +1,18 @@
+{
+  "name": "baoyan-manager",
+  "productName": "保研全流程管理",
+  "version": "1.0.0",
+  "description": "保研全流程管理：从建立档案到确认录取",
+  "main": "main.js",
+  "private": true,
+  "author": "保研全流程管理",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win dir --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

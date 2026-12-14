@@ -1,0 +1,39 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      BYQ_OPS_INSTANCE: /data
+      BYQ_OPS_DB: /data/ops.db
+      # 必填：在 .env 中设置（见 .env.example）
+      BYQ_OPS_ENROLL_KEY: ${BYQ_OPS_ENROLL_KEY:?请在 .env 中设置 BYQ_OPS_ENROLL_KEY}
+      BYQ_OPS_ADMIN_USER: ${BYQ_OPS_ADMIN_USER:-admin}
+      BYQ_OPS_ADMIN_PASSWORD: ${BYQ_OPS_ADMIN_PASSWORD:?请在 .env 中设置 BYQ_OPS_ADMIN_PASSWORD}
+      BYQ_OPS_SECRET_KEY: ${BYQ_OPS_SECRET_KEY:?请在 .env 中设置 BYQ_OPS_SECRET_KEY}
+      # 位于 Caddy 之后：信任 X-Forwarded-For / X-Forwarded-Proto（仅一跳）
+      BYQ_OPS_TRUST_PROXY: "1"
+    volumes:
+      - ops_data:/data
+    expose:
+      - "8000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      # 生产环境填写域名（Caddy 会自动申请并续期证书）；本机调试可保留 localhost
+      BYQ_OPS_DOMAIN: ${BYQ_OPS_DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  ops_data:
+  caddy_data:
+  caddy_config:

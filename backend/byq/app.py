@@ -1,0 +1,83 @@
+"""Flask 应用工厂。"""
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+from flask import Flask, jsonify, send_from_directory
+
+from . import config, db
+from .api import ai_api, applications_api, core, materials_api, notices_api, privacy_api, schedule_api
+from .services import backup, notices, reminders
+
+
+def _background_maintenance(app: Flask) -> None:
+    """定时增量更新通知；启动时按需补抓一次。"""
+
+    def loop() -> None:
+        time.sleep(25)
+        while True:
+            try:
+                interval = float(db.get_setting("refresh_interval_hours", 6) or 6)
+                last = db.get_setting("notices_last_refresh", "") or ""
+                stale = True
+                if last:
+                    try:
+                        stale = (time.time() - time.mktime(time.strptime(last[:19], "%Y-%m-%dT%H:%M:%S"))) > interval * 3600
+                    except Exception:
+                        stale = True
+                job = db.get_setting("refresh_job", {}) or {}
+                if stale and job.get("status") != "running" and db.get_setting("auto_refresh", True):
+                    db.set_setting("refresh_job", {"status": "running", "started_at": db.now_iso(), "auto": True})
+                    try:
+                        result = notices.refresh_all(only_enabled=True)
+                        result["status"] = "done"
+                    except Exception as e:  # noqa: BLE001
+                        result = {"status": "error", "error": f"{type(e).__name__}: {e}", "finished_at": db.now_iso()}
+                    db.set_setting("refresh_job", result)
+            except Exception:
+                pass
+            time.sleep(600)
+
+    threading.Thread(target=loop, name="byq-maintenance", daemon=True).start()
+
+
+def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
+    config.ensure_dirs()
+    db.init_db()
+    try:
+        notices.load_builtin_sources()
+    except Exception:
+        pass
+
+    app = Flask(__name__, static_folder=None)
+    app.config["MAX_CONTENT_LENGTH"] = 256 * 1024 * 1024
+    app.config["JSON_AS_ASCII"] = False
+    app.json.ensure_ascii = False
+
+    for bp in (core.bp, notices_api.bp, materials_api.bp, applications_api.bp, schedule_api.bp, ai_api.bp, privacy_api.bp):
+        app.register_blueprint(bp)
+
+    static_dir = Path(config.STATIC_DIR)
+
+    @app.get("/")
+    @app.get("/<path:path>")
+    def spa(path: str = ""):
+        if path.startswith("api/"):
+            return jsonify({"ok": False, "error": "接口不存在"}), 404
+        if path:
+            target = static_dir / path
+            if target.is_file():
+                return send_from_directory(str(static_dir), path, max_age=3600)
+        index = static_dir / "index.html"
+        if index.is_file():
+            return send_from_directory(str(static_dir), "index.html", max_age=0)
+        return jsonify({"ok": True, "message": "保研全流程管理后端已启动，前端资源尚未构建。", "version": config.APP_VERSION})
+
+    if start_services:
+        reminders.start_service()
+        _background_maintenance(app)
+        if auto_backup and db.get_setting("auto_backup", True):
+            threading.Thread(target=backup.auto_backup, name="byq-backup", daemon=True).start()
+    return app

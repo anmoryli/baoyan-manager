@@ -1,0 +1,13 @@
+# virtualenv / caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# runtime data: database, TLS material, bootstrap credentials
+instance/
+
+# local environment
+.env
+.env.*
+!.env.example

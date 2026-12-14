@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block title %}仪表盘{% endblock %}
+{% block content %}
+<h1>仪表盘</h1>
+
+<div class="cards">
+  <div class="card">
+    <div class="card-label">用户总数</div>
+    <div class="card-value">{{ stats.users }}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">已授权同步资料 / 申请</div>
+    <div class="card-value">{{ stats.consent_profile }}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">已授权同步 AI 问答</div>
+    <div class="card-value">{{ stats.consent_ai_chat }}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">近 24 小时同步成功</div>
+    <div class="card-value text-ok">{{ stats.sync_ok_24h }}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">近 24 小时同步失败</div>
+    <div class="card-value text-error">{{ stats.sync_failed_24h }}</div>
+  </div>
+  <div class="card">
+    <div class="card-label">待处理的删除申请</div>
+    <div class="card-value {% if stats.delete_pending %}text-error{% endif %}">{{ stats.delete_pending }}</div>
+  </div>
+</div>
+
+<p class="muted">
+  累计申请记录 {{ stats.applications }} 条 · 共享问答 {{ stats.ai_messages }} 条 ·
+  最近一次成功同步：{{ stats.last_sync_ok_at | beijing }}
+</p>
+
+<div class="grid-2">
+  <section class="panel">
+    <h2>热门目标院校</h2>
+    {% if top_schools %}
+    <table>
+      <thead><tr><th>院校</th><th class="num">申请数</th><th class="num">用户数</th></tr></thead>
+      <tbody>
+        {% for row in top_schools %}
+        <tr>
+          <td>{{ row.school }}</td>
+          <td class="num">{{ row.applications }}</td>
+          <td class="num">{{ row.users }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无数据</p>
+    {% endif %}
+  </section>
+
+  <section class="panel">
+    <h2>申请状态分布</h2>
+    {% if status_distribution %}
+    <table>
+      <thead><tr><th>状态</th><th class="num">申请数</th></tr></thead>
+      <tbody>
+        {% for row in status_distribution %}
+        <tr>
+          <td>{{ row.status }}</td>
+          <td class="num">{{ row.applications }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="empty">暂无数据</p>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

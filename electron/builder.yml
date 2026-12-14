@@ -1,0 +1,38 @@
+appId: cn.baoyan.quanliucheng
+productName: 保研全流程管理
+copyright: 保研全流程管理
+asar: true
+directories:
+  output: ../build/win
+  buildResources: build
+files:
+  - main.js
+  - preload.js
+  - docx-convert.html
+  - splash.html
+  - error.html
+  - vendor/**/*
+  - build/icon.png
+  - package.json
+extraResources:
+  - from: ../resources/backend
+    to: backend
+  - from: ../resources/static
+    to: static
+  - from: ../resources/fonts
+    to: fonts
+  - from: ../resources/manual
+    to: manual
+win:
+  # 解包目录里的可执行文件用 ASCII 名称（NSIS 在 POSIX 环境下扫描中文文件名会崩溃）；
+  # 交付给用户的单文件 EXE 仍叫「保研全流程管理.exe」，窗口标题也仍是中文。
+  executableName: baoyan-app
+  target:
+    - dir
+  icon: build/icon.ico
+  electronLanguages:
+    - zh-CN
+    - en-US
+  signAndEditExecutable: true
+npmRebuild: false
+buildDependenciesFromSource: false

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>DOCX 转换</title>
+    <style>
+      html, body { margin: 0; padding: 0; background: #fff; }
+      body { font-family: 'Noto Sans SC', 'Microsoft YaHei', 'SimSun', sans-serif; }
+      .docx-wrapper { background: #fff; padding: 0; }
+      .docx-wrapper > section.docx { box-shadow: none; margin: 0 auto; }
+    </style>
+    <script src="vendor/docx-preview.min.js"></script>
+  </head>
+  <body>
+    <div id="container"></div>
+    <script>
+      // 由主进程传入 DOCX 的 base64，使用 docx-preview 在本机渲染成与原文接近的版面，再打印为 PDF。
+      window.__renderDocx = async function (b64) {
+        try {
+          const bin = atob(b64)
+          const u8 = new Uint8Array(bin.length)
+          for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i)
+          await window.docx.renderAsync(u8.buffer, document.getElementById('container'), null, {
+            inWrapper: false,
+            ignoreWidth: true,
+            ignoreHeight: true,
+            breakPages: true,
+            useBase64URL: true,
+          })
+          if (document.fonts && document.fonts.ready) await document.fonts.ready
+          const imgs = Array.from(document.images || [])
+          await Promise.all(imgs.map((img) => (img.complete ? Promise.resolve() : new Promise((r) => { img.onload = r; img.onerror = r }))))
+          await new Promise((r) => setTimeout(r, 200))
+          return true
+        } catch (e) {
+          console.error(e)
+          return false
+        }
+      }
+    </script>
+  </body>
+</html>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>保研全流程管理</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #faf9f5; font-family: 'Microsoft YaHei', 'PingFang SC', sans-serif; color: #1f1e1d; }
+      .wrap { height: 100%; display: flex; align-items: center; justify-content: center; }
+      .box { max-width: 540px; padding: 24px; }
+      h2 { margin: 0 0 10px; font-size: 18px; }
+      p { color: #5e5d59; line-height: 1.7; font-size: 14px; }
+      .dim { color: #8c8b85; font-size: 12.5px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="box">
+        <h2>本机服务未能启动</h2>
+        <p id="msg">请查看日志目录了解详情。</p>
+        <p class="dim" id="log"></p>
+      </div>
+    </div>
+    <script>
+      const q = new URLSearchParams(location.search)
+      if (q.get('msg')) document.getElementById('msg').textContent = q.get('msg')
+      if (q.get('log')) document.getElementById('log').textContent = '日志目录：' + q.get('log')
+    </script>
+  </body>
+</html>

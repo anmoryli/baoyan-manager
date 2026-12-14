@@ -1,0 +1,68 @@
+; 保研全流程管理 —— 单文件启动器（NSIS）。
+;
+; 双击后：首次运行把程序解包到 %LOCALAPPDATA%\保研全流程管理\app-<版本>（显示进度），然后启动；
+; 再次双击时发现已解包就直接启动。数据保存在 %APPDATA%\保研全流程管理，与 EXE 的位置无关，
+; 升级或移动 EXE 后仍然可以访问。
+;
+; 只使用 NSIS 内置指令（不依赖插件），尽量减少在未知 Windows 环境里出问题的可能。
+; 由 build/package_win.sh 在 Linux 容器里用 makensis 编译。
+
+Unicode true
+!define APPNAME "保研全流程管理"
+!define APPVERSION "1.0.0"
+!ifndef PAYLOAD
+  !define PAYLOAD "/work/win-unpacked"
+!endif
+!ifndef OUTFILE
+  !define OUTFILE "/work/dist/byq-setup.exe"
+!endif
+!define ROOTDIR "$LOCALAPPDATA\保研全流程管理"
+
+Name "${APPNAME} ${APPVERSION}"
+OutFile "${OUTFILE}"
+Icon "/work/icons/icon.ico"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+ShowInstDetails nevershow
+AutoCloseWindow true
+BrandingText " "
+
+!include "MUI2.nsh"
+!define MUI_ABORTWARNING
+!define MUI_TEXT_INSTALLING "正在解包程序文件，请稍候…"
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "SimpChinese"
+
+Function .onInit
+  StrCpy $INSTDIR "${ROOTDIR}\app-${APPVERSION}"
+  IfFileExists "$INSTDIR\.ok" 0 extract
+    ; 已经解包过：直接启动
+    Exec '"$INSTDIR\baoyan-app.exe"'
+    Quit
+  extract:
+FunctionEnd
+
+Section
+  SetOutPath "$INSTDIR"
+  File /r "${PAYLOAD}/*"
+
+  ; 解包标记（存在即表示可以跳过解包直接启动）
+  FileOpen $0 "$INSTDIR\.ok" w
+  FileWrite $0 "version=${APPVERSION}$\r$\n"
+  FileClose $0
+
+  ; 清理旧版本的解包目录
+  FindFirst $0 $1 "${ROOTDIR}\app-*"
+  loop:
+    StrCmp $1 "" done
+    StrCmp $1 "app-${APPVERSION}" next
+    ClearErrors
+    RMDir /r "${ROOTDIR}\$1"
+  next:
+    FindNext $0 $1
+    Goto loop
+  done:
+  FindClose $0
+
+  Exec '"$INSTDIR\baoyan-app.exe"'
+SectionEnd

@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}用户 {{ user.user_id }}{% endblock %}
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('admin.users') }}">← 返回用户列表</a></p>
+<h1>用户详情 <span class="mono">{{ user.user_id }}</span></h1>
+
+{% if user.delete_requested %}
+<div class="alert alert-error">
+  该用户已于 {{ user.delete_requested_at | beijing }} 申请删除数据。服务端已停止存储其新数据，请尽快在页面底部执行清除。
+</div>
+{% endif %}
+
+<section class="panel">
+  <h2>基本信息</h2>
+  <dl class="kv">
+    <dt>用户 ID（随机）</dt><dd class="mono">{{ user.user_id }}</dd>
+    <dt>客户端版本</dt><dd>{{ user.app_version or '—' }}</dd>
+    <dt>首次出现</dt><dd>{{ user.first_seen_at | beijing }}</dd>
+    <dt>最近活跃</dt><dd>{{ user.last_seen_at | beijing }}</dd>
+    <dt>最近同步</dt>
+    <dd>
+      {{ user.last_sync_at | beijing }}
+      {% if not user.last_sync_at %}
+        <span class="badge badge-muted">从未</span>
+      {% elif user.last_sync_result == 'error' %}
+        <span class="badge badge-danger">失败</span>
+      {% else %}
+        <span class="badge badge-ok">成功</span>
+      {% endif %}
+    </dd>
+    <dt>最近成功同步</dt><dd>{{ user.last_sync_ok_at | beijing }}</dd>
+  </dl>
+</section>
+
+<section class="panel">
+  <h2>授权状态</h2>
+  <dl class="kv">
+    <dt>资料与申请</dt>
+    <dd>
+      {% if user.consent_profile %}
+        <span class="badge badge-ok">已授权</span> 自 {{ user.consent_profile_at | beijing }}
+      {% else %}
+        <span class="badge badge-muted">未授权</span>
+        {% if user.consent_profile_at %}（{{ user.consent_profile_at | beijing }} 撤回）{% endif %}
+      {% endif %}
+    </dd>
+    <dt>AI 问答</dt>
+    <dd>
+      {% if user.consent_ai_chat %}
+        <span class="badge badge-ok">已授权</span> 自 {{ user.consent_ai_chat_at | beijing }}
+      {% else %}
+        <span class="badge badge-muted">未授权</span>
+        {% if user.consent_ai_chat_at %}（{{ user.consent_ai_chat_at | beijing }} 撤回）{% endif %}
+      {% endif %}
+    </dd>
+  </dl>
+</section>
+
+<section class="panel">
+  <h2>资料</h2>
+  {% if profile %}
+  <dl class="kv">
+    <dt>专业</dt><dd>{{ profile.major or '—' }}</dd>
+    <dt>成绩档</dt><dd>{{ profile.grade_band or '—' }}</dd>
+    <dt>英语水平</dt><dd>{{ profile.english_band or '—' }}</dd>
+    <dt>地区偏好</dt>
+    <dd>
+      {% set regions = profile.region_pref | from_json %}
+      {{ regions | join('、') if regions else '—' }}
+    </dd>
+    <dt>更新时间</dt><dd>{{ profile.updated_at | beijing }}</dd>
+  </dl>
+  {% else %}
+  <p class="empty">该用户没有同步资料（未填写或未授权）。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>申请列表 <span class="count">{{ applications | length }}</span></h2>
+  {% if applications %}
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>院校</th><th>学院</th><th>专业</th><th>批次</th><th class="num">年份</th><th>状态</th></tr>
+    </thead>
+    <tbody>
+      {% for a in applications %}
+      <tr>
+        <td>{{ a.school }}</td>
+        <td>{{ a.college }}</td>
+        <td>{{ a.program }}</td>
+        <td>{{ a.batch }}</td>
+        <td class="num">{{ a.year }}</td>
+        <td>{{ a.status }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无申请记录。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>共享的 AI 问答 <span class="count">{{ ai_total }}</span></h2>
+  <p class="notice">仅含用户授权共享的脱敏问答</p>
+  {% if ai_messages %}
+  <p class="muted">共 {{ ai_total }} 条{% if ai_total > ai_limit %}，仅显示最近 {{ ai_limit }} 条{% endif %}。</p>
+  <div class="qa-list">
+    {% for m in ai_messages %}
+    <article class="qa">
+      <div class="qa-meta">
+        <span class="mono">run_id: {{ m.run_id }}</span>
+        <span>提问时间：{{ m.created_at | beijing }}</span>
+        <span>脱敏标记：{{ redaction_label(m.redaction) }}</span>
+        <span>接收时间：{{ m.received_at | beijing }}</span>
+      </div>
+      <div class="qa-q"><span class="qa-label">问</span><div class="qa-text">{{ m.question }}</div></div>
+      <div class="qa-a"><span class="qa-label">答</span><div class="qa-text">{{ m.answer }}</div></div>
+    </article>
+    {% endfor %}
+  </div>
+  {% else %}
+  <p class="empty">暂无共享的问答。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>客户端上报的同步状态</h2>
+  {% if sync_state %}
+  <dl class="kv">
+    <dt>上次成功</dt><dd>{{ sync_state.last_success_at | beijing }}</dd>
+    <dt>待同步条数</dt><dd>{{ sync_state.pending_count }}</dd>
+    <dt>上次错误</dt><dd>{{ sync_state.last_error or '—' }}</dd>
+    <dt>更新时间</dt><dd>{{ sync_state.updated_at | beijing }}</dd>
+  </dl>
+  {% else %}
+  <p class="empty">客户端尚未上报同步状态。</p>
+  {% endif %}
+</section>
+
+<section class="panel">
+  <h2>同步日志 <span class="count">{{ sync_log_total }}</span></h2>
+  {% if sync_logs %}
+  <p class="muted">共 {{ sync_log_total }} 条{% if sync_log_total > sync_log_limit %}，仅显示最近 {{ sync_log_limit }} 条{% endif %}。</p>
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th>时间</th><th>结果</th><th class="num">资料</th><th class="num">申请</th><th class="num">问答</th>
+        <th>错误</th><th>来源 IP 段</th><th>客户端版本</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for log in sync_logs %}
+      <tr>
+        <td>{{ log.created_at | beijing }}</td>
+        <td>
+          {% if log.result == 'ok' %}
+            <span class="badge badge-ok">成功</span>
+          {% elif log.result == 'error' %}
+            <span class="badge badge-danger">失败</span>
+          {% else %}
+            <span class="badge badge-muted">已停止存储</span>
+          {% endif %}
+        </td>
+        <td class="num">{{ log.profile_count }}</td>
+        <td class="num">{{ log.applications_count }}</td>
+        <td class="num">{{ log.ai_messages_count }}</td>
+        <td class="mono">{{ log.error or '—' }}</td>
+        <td class="mono">{{ log.ip_prefix or '—' }}</td>
+        <td>{{ log.app_version or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}
+  <p class="empty">暂无同步记录。</p>
+  {% endif %}
+</section>
+
+<section class="panel panel-danger">
+  <h2>数据删除</h2>
+  {% if user.delete_requested %}
+    <p>该用户已申请删除（{{ user.delete_requested_at | beijing }}）。清除后该用户的全部数据将被永久删除，且无法恢复。</p>
+  {% else %}
+    <p>清除后该用户的全部数据将被永久删除，且无法恢复。</p>
+  {% endif %}
+  <a class="btn btn-danger" href="{{ url_for('admin.purge', user_id=user.user_id) }}">清除该用户全部数据…</a>
+</section>
+{% endblock %}

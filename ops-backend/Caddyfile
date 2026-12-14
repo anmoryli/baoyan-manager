@@ -1,0 +1,22 @@
+# 站点地址由 docker-compose 通过环境变量 BYQ_OPS_DOMAIN 注入。
+# 生产环境填写域名，Caddy 会自动申请并续期 HTTPS 证书；
+# 本机调试保留 localhost 时使用 Caddy 内置的本地证书。
+{$BYQ_OPS_DOMAIN:localhost} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "same-origin"
+		-Server
+	}
+
+	# 客户端同步请求体上限为 512 KB，由应用返回 JSON 413；
+	# 这里留出余量，作为外层的粗粒度保护。
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy app:8000
+}

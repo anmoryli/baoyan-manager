@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import pagination %}
+{% block title %}用户{% endblock %}
+{% block content %}
+<h1>用户</h1>
+
+<form method="get" action="{{ url_for('admin.users') }}" class="filters">
+  <input type="search" name="q" value="{{ filters.q }}" placeholder="搜索用户 ID / 专业 / 院校" aria-label="搜索">
+  <select name="consent" aria-label="授权">
+    {% for value, label in consent_filters.items() %}
+      <option value="{{ value }}" {% if filters.consent == value %}selected{% endif %}>授权：{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="delete" aria-label="删除申请">
+    {% for value, label in delete_filters.items() %}
+      <option value="{{ value }}" {% if filters.delete == value %}selected{% endif %}>删除申请：{{ label }}</option>
+    {% endfor %}
+  </select>
+  <select name="sync" aria-label="同步状态">
+    {% for value, label in sync_filters.items() %}
+      <option value="{{ value }}" {% if filters.sync == value %}selected{% endif %}>同步：{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit" class="btn">筛选</button>
+  <a href="{{ url_for('admin.users') }}" class="btn btn-plain">重置</a>
+</form>
+
+{% if users %}
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr>
+      <th>用户 ID</th>
+      <th>首次出现</th>
+      <th>最近同步</th>
+      <th>客户端版本</th>
+      <th>专业</th>
+      <th>成绩档</th>
+      <th class="num">申请数</th>
+      <th>同步状态</th>
+      <th>授权</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for u in users %}
+    <tr>
+      <td class="mono">
+        <a href="{{ url_for('admin.user_detail', user_id=u.user_id) }}">{{ u.user_id }}</a>
+        {% if u.delete_requested %}<span class="badge badge-danger">已申请删除</span>{% endif %}
+      </td>
+      <td>{{ u.first_seen_at | beijing }}</td>
+      <td>{{ u.last_sync_at | beijing }}</td>
+      <td>{{ u.app_version or '—' }}</td>
+      <td>{{ u.major or '—' }}</td>
+      <td>{{ u.grade_band or '—' }}</td>
+      <td class="num">{{ u.application_count }}</td>
+      <td>
+        {% if not u.last_sync_at %}
+          <span class="badge badge-muted">从未</span>
+        {% elif u.last_sync_result == 'error' %}
+          <span class="badge badge-danger">失败</span>
+        {% else %}
+          <span class="badge badge-ok">成功</span>
+        {% endif %}
+      </td>
+      <td>
+        <span class="badge {{ 'badge-ok' if u.consent_profile else 'badge-muted' }}">资料</span>
+        <span class="badge {{ 'badge-ok' if u.consent_ai_chat else 'badge-muted' }}">AI 问答</span>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+</div>
+{{ pagination('admin.users', page, total_pages, total, filters) }}
+{% else %}
+<p class="empty">没有符合条件的用户。</p>
+{% endif %}
+{% endblock %}
