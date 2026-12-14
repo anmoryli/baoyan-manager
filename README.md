@@ -6,9 +6,9 @@
 - 运营后台：`ops-backend/`（独立项目，独立数据库与管理员登录，Docker 部署）
 - 本目录是开发工程（产品设计、源码、测试与打包脚本）。学生端不分发源码。
 
-## 对话版
+## 学生端
 
-双击 `dist/保研全流程管理-对话版.exe`。各版本共用学生数据，请先退出正在运行的版本。
+双击 `dist/保研全流程管理.exe`。各版本共用学生数据，请先退出正在运行的版本。
 
 - 首页按本机日期汇总今天到期和已逾期的未完成任务。点任务可以展开对应阶段，已跳过的阶段不计入进度。
 - 多校申请的“全部申请”支持按学校、学院、方向、批次或状态搜索。点“切换看板”按状态查看，点卡片进入详情。
@@ -23,8 +23,15 @@
 | 前端 | `frontend` | React + TypeScript + Vite；pdf.js 预览真实 PDF；构建产物在 `resources/static` |
 | 桌面外壳 | `electron` | Electron：启动后端、单实例、托盘、关闭行为、DOCX→PDF（docx-preview + printToPDF）、文件对话框 |
 | 资源 | `resources` | 前端静态文件、中文字体（Noto Sans SC，OFL）、图文手册、后端运行时 |
-| AI | `backend/byq/services/agent.py` | Deep Agents 单智能体 + 远程模型接口（OpenAI 兼容）。接口地址、密钥、模型名在 `backend/byq/data/ai_api.json`，默认留空 |
+| AI | `backend/byq/services/agent.py` | 混元通过普通消息生成回答，本机负责查通知和比对条件。其他支持原生工具调用的模型使用 Deep Agents |
 | 运营后台 | `ops-backend` | Flask + SQLite，管理员浏览器登录，鉴权 HTTPS 接口 |
+
+## 混元和本机管理页
+
+- 学生端内置配置使用 `tencent/Hunyuan-MT-7B`，请求地址为 `https://api.siliconflow.cn/v1/chat/completions`。设置页只填到 `/v1`，客户端会补全路径。个人设置优先于随包配置。
+- 发起 AI 问答时，问题和相关档案会发给模型服务。询问自己的个人陈述等材料时，匹配材料的文字也会随问题发送。运营后台的同步授权单独管理。
+- 查询招生通知时，模型提取筛选词，客户端只接受问题里出现的地区、批次、学校关键词和专业。结果中的标题和截止日期来自本地通知库。
+- 管理员在项目目录双击 `ops-backend/start-admin.cmd`，浏览器打开 [本机管理页](http://127.0.0.1:8766/admin/login)。本机地址仅供本机访问，异地客户端同步需要单独部署可访问的 HTTPS 服务。
 
 ## 开发运行（macOS / Linux）
 
@@ -46,7 +53,7 @@ backend/.venv/bin/python build/manual/make_manual.py
 ## 测试
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q      # 后端 18 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
+cd backend && .venv/bin/python -m pytest tests -q      # 后端 25 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
 cd ops-backend && .venv/bin/python -m pytest -q        # 运营后台 141 项
 BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的自检
 ```
@@ -68,7 +75,7 @@ BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的�
 见应用内「关于与帮助」。验证范围与未验证项见交付说明。
 
 
-### 在 Windows 上单独更新学生端界面
+### 在 Windows 上构建带混元配置的学生端
 
 已有 `build/win/win-unpacked` 桌面程序和 Windows 版 NSIS 时，在项目根目录执行以下 PowerShell 命令。构建使用独立目录，首次执行时在该目录安装锁文件指定的依赖。
 
@@ -85,10 +92,11 @@ try {
   npm.cmd run build
   if ($LASTEXITCODE) { throw '前端构建失败' }
 } finally { Pop-Location }
-$hash = (Get-FileHash "$ui\index.html").Hash.Substring(0,12)
-& build/nsis/makensis.exe /V2 /INPUTCHARSET UTF8 "/DUIROOT=$ui" "/DUIHASH=$hash" "/DPAYLOAD=$PWD\build\win\win-unpacked" "/DOUTFILE=$PWD\dist\保研全流程管理-对话版.exe" build/nsis/installer.nsi
+.\build\package-desktop.ps1
 ```
 
 在 Windows 上检查 AI 对话页时，先确认 `build/win/resources` 下有构建好的 static、fonts 和 manual 目录，电脑已安装 Edge，且 build/automation 已按锁文件安装依赖。运行 `node build/automation/advisor-win.js`，脚本会创建独立的演示档案，用本机模拟模型检查长回答、刷新续接、换行和窗口缩放。
 
-启动器按前端入口文件摘要区分解包目录。后端或桌面外壳有变化时，使用完整打包流程。
+构建前在 `build/win/private/ai_api.json` 填写 `base_url`、`model` 和 `api_key`。该文件已排除在 Git 外。密钥随 EXE 分发，接收方可以提取并复用密钥，额度由同一个账户承担。只分发 `dist/保研全流程管理.exe`。
+
+脚本更新前端、agent.py、llm.py 和随包配置。校验通过后替换同名 EXE，上一份自动备份到 `build/win/private`。每次构建使用独立的解包目录。其他后端文件或桌面外壳变更时先走完整打包流程。

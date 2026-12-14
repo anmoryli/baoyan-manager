@@ -57,6 +57,14 @@ Section
   File /r /x static /x __pycache__ "${PAYLOAD}\*"
   SetOutPath "$INSTDIR\resources\static"
   File /r "${UIROOT}\*"
+!ifdef AI_CONFIG
+  ; 使用本次构建的服务代码和私有配置。仅打包学生端文件。
+  SetOutPath "$INSTDIR\resources\backend\app\byq\services"
+  File "..\..\backend\byq\services\agent.py"
+  File "..\..\backend\byq\services\llm.py"
+  SetOutPath "$INSTDIR\resources\backend\app\byq\data"
+  File /oname=ai_api.json "${AI_CONFIG}"
+!endif
   SetOutPath "$INSTDIR"
 !else
   File /r "${PAYLOAD}/*"
