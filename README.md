@@ -6,13 +6,14 @@
 - 运营后台：`ops-backend/`（独立项目，独立数据库与管理员登录，Docker 部署）
 - 本目录是开发工程（产品设计、源码、测试与打包脚本）。学生端不分发源码。
 
-## 工作台版
+## 对话版
 
-双击 `dist/保研全流程管理-工作台.exe`。原版和工作台版共用学生数据，请先退出正在运行的版本。
+双击 `dist/保研全流程管理-对话版.exe`。各版本共用学生数据，请先退出正在运行的版本。
 
 - 首页按本机日期汇总今天到期和已逾期的未完成任务。点任务可以展开对应阶段，已跳过的阶段不计入进度。
 - 多校申请的“全部申请”支持按学校、学院、方向、批次或状态搜索。点“切换看板”按状态查看，点卡片进入详情。
-- 档案标题显示已填字段数量。AI 输入框按 Enter 发送，Shift + Enter 换行。
+- 档案标题显示已填字段数量。AI 输入框固定在对话区底部，按 Enter 发送，Shift + Enter 换行。
+- 上翻阅读时点“回到最新”可继续跟随回答。重新打开生成中的对话会接着显示新内容。
 
 ## 技术结构
 
@@ -85,7 +86,9 @@ try {
   if ($LASTEXITCODE) { throw '前端构建失败' }
 } finally { Pop-Location }
 $hash = (Get-FileHash "$ui\index.html").Hash.Substring(0,12)
-& build/nsis/makensis.exe /V2 /INPUTCHARSET UTF8 "/DUIROOT=$ui" "/DUIHASH=$hash" "/DPAYLOAD=$PWD\build\win\win-unpacked" "/DOUTFILE=$PWD\dist\保研全流程管理-工作台.exe" build/nsis/installer.nsi
+& build/nsis/makensis.exe /V2 /INPUTCHARSET UTF8 "/DUIROOT=$ui" "/DUIHASH=$hash" "/DPAYLOAD=$PWD\build\win\win-unpacked" "/DOUTFILE=$PWD\dist\保研全流程管理-对话版.exe" build/nsis/installer.nsi
 ```
+
+在 Windows 上检查 AI 对话页时，先确认 `build/win/resources` 下有构建好的 static、fonts 和 manual 目录，电脑已安装 Edge，且 build/automation 已按锁文件安装依赖。运行 `node build/automation/advisor-win.js`，脚本会创建独立的演示档案，用本机模拟模型检查长回答、刷新续接、换行和窗口缩放。
 
 启动器按前端入口文件摘要区分解包目录。后端或桌面外壳有变化时，使用完整打包流程。
