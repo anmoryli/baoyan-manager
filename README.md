@@ -6,6 +6,14 @@
 - 运营后台：`ops-backend/`（独立项目，独立数据库与管理员登录，Docker 部署）
 - 本目录是开发工程（产品设计、源码、测试与打包脚本）。学生端不分发源码。
 
+## 工作台版
+
+双击 `dist/保研全流程管理-工作台.exe`。原版和工作台版共用学生数据，请先退出正在运行的版本。
+
+- 首页按本机日期汇总今天到期和已逾期的未完成任务。点任务可以展开对应阶段，已跳过的阶段不计入进度。
+- 多校申请的“全部申请”支持按学校、学院、方向、批次或状态搜索。点“切换看板”按状态查看，点卡片进入详情。
+- 档案标题显示已填字段数量。AI 输入框按 Enter 发送，Shift + Enter 换行。
+
 ## 技术结构
 
 | 部分 | 位置 | 说明 |
@@ -57,3 +65,27 @@ BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的�
 ## 已知限制
 
 见应用内「关于与帮助」。验证范围与未验证项见交付说明。
+
+
+### 在 Windows 上单独更新学生端界面
+
+已有 `build/win/win-unpacked` 桌面程序和 Windows 版 NSIS 时，在项目根目录执行以下 PowerShell 命令。构建使用独立目录，首次执行时在该目录安装锁文件指定的依赖。
+
+```powershell
+$ui = "$PWD\build\win\resources\static"
+New-Item -ItemType Directory build/win/ui -Force | Out-Null
+Copy-Item frontend/src,frontend/public,frontend/tsconfig.json,frontend/index.html,frontend/vite.config.ts,frontend/package*.json build/win/ui -Recurse -Force
+Push-Location build/win/ui
+try {
+  if (!(Test-Path node_modules)) {
+    npm.cmd ci
+    if ($LASTEXITCODE) { throw '安装依赖失败' }
+  }
+  npm.cmd run build
+  if ($LASTEXITCODE) { throw '前端构建失败' }
+} finally { Pop-Location }
+$hash = (Get-FileHash "$ui\index.html").Hash.Substring(0,12)
+& build/nsis/makensis.exe /V2 /INPUTCHARSET UTF8 "/DUIROOT=$ui" "/DUIHASH=$hash" "/DPAYLOAD=$PWD\build\win\win-unpacked" "/DOUTFILE=$PWD\dist\保研全流程管理-工作台.exe" build/nsis/installer.nsi
+```
+
+启动器按前端入口文件摘要区分解包目录。后端或桌面外壳有变化时，使用完整打包流程。

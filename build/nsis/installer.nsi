@@ -20,7 +20,11 @@ Unicode true
 
 Name "${APPNAME} ${APPVERSION}"
 OutFile "${OUTFILE}"
-Icon "/work/icons/icon.ico"
+!ifdef UIROOT
+  Icon "..\..\electron\build\icon.ico"
+!else
+  Icon "/work/icons/icon.ico"
+!endif
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 ShowInstDetails nevershow
@@ -34,7 +38,12 @@ BrandingText " "
 !insertmacro MUI_LANGUAGE "SimpChinese"
 
 Function .onInit
+!ifdef UIROOT
+  ; 同版本的界面更新单独解包，保留原有安装。
+  StrCpy $INSTDIR "${ROOTDIR}\desktop-${UIHASH}"
+!else
   StrCpy $INSTDIR "${ROOTDIR}\app-${APPVERSION}"
+!endif
   IfFileExists "$INSTDIR\.ok" 0 extract
     ; 已经解包过：直接启动
     Exec '"$INSTDIR\baoyan-app.exe"'
@@ -44,13 +53,21 @@ FunctionEnd
 
 Section
   SetOutPath "$INSTDIR"
+!ifdef UIROOT
+  File /r /x static /x __pycache__ "${PAYLOAD}\*"
+  SetOutPath "$INSTDIR\resources\static"
+  File /r "${UIROOT}\*"
+  SetOutPath "$INSTDIR"
+!else
   File /r "${PAYLOAD}/*"
+!endif
 
   ; 解包标记（存在即表示可以跳过解包直接启动）
   FileOpen $0 "$INSTDIR\.ok" w
   FileWrite $0 "version=${APPVERSION}$\r$\n"
   FileClose $0
 
+!ifndef UIROOT
   ; 清理旧版本的解包目录
   FindFirst $0 $1 "${ROOTDIR}\app-*"
   loop:
@@ -63,6 +80,7 @@ Section
     Goto loop
   done:
   FindClose $0
+!endif
 
   Exec '"$INSTDIR\baoyan-app.exe"'
 SectionEnd
