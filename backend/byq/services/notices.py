@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from .. import config, db
@@ -39,7 +40,6 @@ MATERIAL_KEYWORDS = [
     "论文", "专利", "身份证", "学生证", "申请表", "报名表", "体检表", "政审表", "承诺书", "扫描件", "成绩证明", "自述",
 ]
 # 与保研直接相关的关键词。通知栏里常混有统考、博士招生等无关公告，默认只展示保研相关的。
-BAOYAN_KEYWORDS = ("推免", "保研", "夏令营", "预推免", "免试", "优秀大学生", "暑期学校", "冬令营", "科研训练", "创新实践", "直博", "待录取", "拟录取")
 SECTION_STOPS = ["联系方式", "注意事项", "其他事项", "考核方式", "时间安排", "录取办法", "咨询方式", "监督", "报名方式", "报名时间", "申请条件", "申请资格"]
 
 
@@ -303,11 +303,11 @@ NON_BAOYAN_MARKERS = ("全国硕士研究生招生考试", "统考", "报考点"
 
 
 def is_baoyan_relevant(title: str, text: str = "") -> bool:
-    if any(k in title for k in BAOYAN_KEYWORDS):
+    if any(k in title for k in ("推免", "保研", "推荐免试", "直博", "夏令营", "冬令营", "暑期学校")):
         return True
-    if any(m in title for m in NON_BAOYAN_MARKERS):
+    if any(m in title for m in NON_BAOYAN_MARKERS + ("奖学金", "博士招生", "博士研究生", "申请考核", "申请-考核", "宿舍", "调剂")):
         return False
-    return any(k in text[:400] for k in ("推免", "保研", "夏令营", "预推免"))
+    return any(k in title + text[:400] for k in ("推免", "保研", "推荐免试", "夏令营", "冬令营", "直博", "优秀大学生开放日"))
 
 
 def clean_text(text: str) -> str:
@@ -433,6 +433,11 @@ def upsert_notice(source: dict, item: dict, detail: dict | None) -> tuple[int, s
     """返回 (notice_id, action)。action: new / updated / unchanged / duplicate。"""
     url = scraper.norm_url(item["url"])
     existing = db.q1("SELECT * FROM notices WHERE url=?", (url,))
+    # 同一条原文先被聚合站发现时，后续让官网接管；反过来不覆盖官网正文。
+    if existing and existing["source_id"] != source["id"]:
+        if not existing["is_aggregator"] or source.get("kind") == "aggregator":
+            return existing["id"], "unchanged"
+        db.execute("UPDATE notices SET source_id=?, is_aggregator=0 WHERE id=?", (source["id"], existing["id"]))
     text = (detail or {}).get("text", "")
     published = item.get("date") or (detail or {}).get("date")
     overrides = {k: item[k] for k in ("school", "college", "stage", "region", "year") if item.get(k)}
@@ -446,7 +451,7 @@ def upsert_notice(source: dict, item: dict, detail: dict | None) -> tuple[int, s
         parsed["body_note"] = ""
     now = db.now_iso()
     if existing:
-        if parsed["content_hash"] == existing.get("content_hash") and item["title"] == existing["title"]:
+        if existing["source_id"] == source["id"] and parsed["content_hash"] == existing.get("content_hash") and item["title"] == existing["title"]:
             db.execute("UPDATE notices SET in_list=1, fetched_at=?, link_status='ok' WHERE id=?", (now, existing["id"]))
             return existing["id"], "unchanged"
         changes = {}
@@ -499,25 +504,43 @@ def refresh_source(source: dict, max_details: int = 12) -> dict:
     started = db.now_iso()
     stats = {"source_id": source["id"], "list_items": 0, "new": 0, "updated": 0, "unchanged": 0, "duplicate": 0, "failed": 0, "error": ""}
     try:
-        res = scraper.fetch_list(source)
+        key = "notice_cursor_" + source["id"]
+        res = scraper.fetch_list(dict(source, cursor=db.get_setting(key, {})))
         if res.get("not_modified"):
             db.execute("UPDATE sources SET last_checked_at=?, last_status='ok', last_error='' WHERE id=?", (started, source["id"]))
             stats["not_modified"] = True
             return stats
         items = res["items"]
         stats["list_items"] = len(items)
-        known = {r["url"]: r for r in db.q("SELECT url, title, content_hash FROM notices WHERE source_id=?", (source["id"],))}
+        stats["pages"] = res.get("pages", 1)
+        known = {r["url"]: r for r in db.q("SELECT url, title, content_hash, link_status, raw_text=title AS stub, relevant, published_at FROM notices WHERE source_id=? ORDER BY fetched_at ASC", (source["id"],))}
+        urls = [it["url"] for it in items]
+        current = set(urls)
+        # 上一轮只存过标题的通知，即使已经翻到更早的页也要继续补正文。
+        if source.get("kind") != "aggregator":
+            items.extend(dict(url=u, title=k["title"], date=k["published_at"]) for u, k in known.items()
+                         if u not in current and k["relevant"] and k["stub"] and scraper.fetchable(u))
+        if source.get("kind") == "aggregator":
+            # 聚合站只提供线索，跳过已由官网管理的链接。
+            official = {r["url"] for r in db.q("SELECT url FROM notices WHERE is_aggregator=0")}
+            items = [it for it in items if it["url"] not in official]
+        # 正文请求有限，先给明确的推免通知，再处理普通公告。
+        items.sort(key=lambda it: (not is_baoyan_relevant(it["title"]), known.get(it["url"], {}).get("link_status") == "失效"))
         fetched = 0
         for it in items:
             k = known.get(it["url"])
-            need_detail = (k is None) or (k["title"] != it["title"]) or not k.get("content_hash")
-            if k is None and fetched >= max_details:
-                # 新条目过多时先入库标题，稍后补正文
-                upsert_notice(source, it, {"text": it["title"], "links": []})
-                stats["new"] += 1
+            need_detail = (k is None or k["title"] != it["title"] or not k.get("content_hash")
+                           or k["link_status"] == "失效" or k["stub"])
+            if need_detail and fetched >= max_details:
+                if k is None:
+                    _, action = upsert_notice(source, it, {"text": it["title"], "links": []})
+                    stats[action] += 1
                 continue
             if not need_detail:
-                db.execute("UPDATE notices SET in_list=1, fetched_at=? WHERE url=?", (db.now_iso(), it["url"]))
+                if k["relevant"] and not is_baoyan_relevant(k["title"]):
+                    row = db.q1("SELECT raw_text FROM notices WHERE url=?", (it["url"],))
+                    if not is_baoyan_relevant(k["title"], row["raw_text"] or ""):
+                        db.execute("UPDATE notices SET relevant=0 WHERE url=?", (it["url"],))
                 stats["unchanged"] += 1
                 continue
             if not scraper.fetchable(it["url"]):
@@ -526,9 +549,9 @@ def refresh_source(source: dict, max_details: int = 12) -> dict:
                     upsert_notice(source, it, {"text": it["title"], "links": [], "pdf_url": it["url"] if it["url"].lower().endswith(".pdf") else ""})
                     stats["new"] += 1
                 continue
+            fetched += 1
             try:
                 detail = scraper.fetch_detail(it["url"], source.get("config") or {})
-                fetched += 1
             except scraper.FetchError as e:
                 stats["failed"] += 1
                 if k is None:
@@ -540,11 +563,17 @@ def refresh_source(source: dict, max_details: int = 12) -> dict:
                 continue
             _, action = upsert_notice(source, it, detail)
             stats[action] = stats.get(action, 0) + 1
-        # 列表中已消失的条目：保留缓存，标记不在列表
-        urls = [it["url"] for it in items]
+        # 每次只扫描部分历史页，只更新本轮确实看到的记录。
         if urls:
-            marks = ",".join("?" for _ in urls)
-            db.execute(f"UPDATE notices SET in_list=0 WHERE source_id=? AND url NOT IN ({marks})", [source["id"], *urls])
+            for offset in range(0, len(urls), 500):
+                batch = urls[offset:offset + 500]
+                marks = ",".join("?" for _ in batch)
+                db.execute(f"UPDATE notices SET in_list=1 WHERE source_id=? AND url IN ({marks})", [source["id"], *batch])
+        db.set_setting(key, res.get("cursor", {}))
+        if res.get("error"):
+            raise scraper.FetchError(res["error"])
+        if stats["failed"]:
+            raise scraper.FetchError(f'{stats["failed"]} 条正文抓取失败，后续刷新重试')
         db.execute(
             "UPDATE sources SET last_checked_at=?, last_success_at=?, last_status='ok', last_error='', etag=?, last_modified=?, item_count=? WHERE id=?",
             (started, db.now_iso(), res.get("etag"), res.get("last_modified"), len(items), source["id"]),
@@ -553,6 +582,9 @@ def refresh_source(source: dict, max_details: int = 12) -> dict:
         stats["error"] = f"{type(e).__name__}: {e}"
         db.execute("UPDATE sources SET last_checked_at=?, last_status='error', last_error=? WHERE id=?", (started, stats["error"][:500], source["id"]))
     return stats
+
+
+_refresh_workers = ThreadPoolExecutor(max_workers=5, thread_name_prefix="notice")
 
 
 def refresh_all(only_enabled: bool = True, source_ids: list[str] | None = None, max_details: int = 12) -> dict:
@@ -564,11 +596,24 @@ def refresh_all(only_enabled: bool = True, source_ids: list[str] | None = None, 
         sql += f" AND id IN ({','.join('?' for _ in source_ids)})"
         params.extend(source_ids)
     rows = db.q(sql, params)
-    results = []
-    for r in rows:
-        s = source_dict(r)
-        results.append(refresh_source(s, max_details=max_details))
-    db.set_setting("notices_last_refresh", db.now_iso())
+    # 不同站点并行，校内多个栏目按域名分组。聚合入口最后执行，官网优先入库。
+    from urllib.parse import urlsplit
+    groups = {}
+    aggregators = []
+    for row in rows:
+        source = source_dict(row)
+        if source["kind"] == "aggregator":
+            aggregators.append(source)
+        else:
+            groups.setdefault(urlsplit(source["list_url"]).hostname, []).append(source)
+
+    def refresh_group(group):
+        return [refresh_source(s, max_details) for s in group]
+
+    results = [result for batch in _refresh_workers.map(refresh_group, groups.values()) for result in batch]
+    results.extend(refresh_group(aggregators))
+    if not source_ids:
+        db.set_setting("notices_last_refresh", db.now_iso())
     return {
         "sources": len(results),
         "new": sum(r.get("new", 0) for r in results),

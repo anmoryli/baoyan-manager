@@ -19,7 +19,7 @@ def _background_maintenance(app: Flask) -> None:
         time.sleep(25)
         while True:
             try:
-                interval = float(db.get_setting("refresh_interval_hours", 0.5) or 0.5)
+                interval = float(db.get_setting("refresh_interval_hours", 1 / 12) or 1 / 12)
                 last = db.get_setting("notices_last_refresh", "") or ""
                 stale = True
                 if last:
@@ -37,7 +37,7 @@ def _background_maintenance(app: Flask) -> None:
                         result = {"status": "error", "error": f"{type(e).__name__}: {e}", "finished_at": db.now_iso()}
                     db.set_setting("refresh_job", result)
             except Exception:
-                pass
+                app.logger.exception("自动刷新通知失败")
             time.sleep(60)
 
     threading.Thread(target=loop, name="byq-maintenance", daemon=True).start()
@@ -76,6 +76,10 @@ def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
         return jsonify({"ok": True, "message": "保研全流程管理后端已启动，前端资源尚未构建。", "version": config.APP_VERSION})
 
     if start_services:
+        # 上次退出时被打断的任务已不存在，允许本次启动继续刷新。
+        if (db.get_setting("refresh_job", {}) or {}).get("status") == "running":
+            db.set_setting("refresh_job", {"status": "error", "error": "上次刷新被中断，等待重新抓取"})
+            db.set_setting("notices_last_refresh", "")
         reminders.start_service()
         _background_maintenance(app)
         if auto_backup and db.get_setting("auto_backup", True):
