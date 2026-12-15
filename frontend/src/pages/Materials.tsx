@@ -1,3 +1,4 @@
+import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { FileText, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { api, fetchBuffer, fileUrl, upload } from '../lib/api'
@@ -1009,6 +1010,7 @@ export default function Materials() {
   const [q, setQ] = useState('')
   const [category, setCategory] = useState('')
   const [items, setItems] = useState<Material[]>([])
+  const paged = usePages(items, tab + q)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
@@ -1298,7 +1300,7 @@ export default function Materials() {
           ))}
         </div>
       ) : (
-        <div className="stack">{items.map(renderRow)}</div>
+        <div className="stack">{paged.controls}{paged.rows.map(renderRow)}</div>
       )}
 
       {importFiles && importFiles.length > 0 && (

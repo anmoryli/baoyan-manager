@@ -188,7 +188,7 @@ def fetch_list(source: dict) -> dict:
     """抓取列表页。返回 {items:[{url,title,date}], etag, last_modified, not_modified}。"""
     cfg = source.get("config") or {}
     list_url = source["list_url"]
-    pages = max(1, min(int(cfg.get("max_pages") or 1), 5))
+    pages = max(1, min(int(cfg.get("max_pages") or 1), 100))
     template = cfg.get("page_url_template")
     page_start = int(cfg.get("page_start", 1))
     extra_headers = cfg.get("extra_headers") or None
@@ -199,7 +199,7 @@ def fetch_list(source: dict) -> dict:
         if i == 0:
             url = list_url
         elif template:
-            url = template.replace("{page}", str(page_start + i - 1))
+            url = template.replace("{page}", str(page_start + i))
         else:
             break
         res = fetch(url, etag=source.get("etag") if i == 0 else None, last_modified=source.get("last_modified") if i == 0 else None, extra_headers=extra_headers)
@@ -208,9 +208,20 @@ def fetch_list(source: dict) -> dict:
         etag = res.get("etag") or etag
         last_modified = res.get("last_modified") or last_modified
         if "json" in res:
-            items.extend(_parse_json_list(res["json"], cfg, url))
+            page_items = _parse_json_list(res["json"], cfg, url)
+            items.extend(page_items)
+            # 接口返回总条数时，按实际页数停止，避免只抓首页或空转剩余页。
+            total = res["json"].get("data", {}).get("total") if isinstance(res["json"], dict) and isinstance(res["json"].get("data"), dict) else None
+            size = int(cfg.get("page_size") or 20)
+            if total is not None and i + 1 >= (int(total) + size - 1) // size:
+                break
+            if not page_items:
+                break
         else:
-            items.extend(_parse_html_list(res["text"], cfg, url))
+            page_items = _parse_html_list(res["text"], cfg, url)
+            items.extend(page_items)
+            if not page_items:
+                break
     # 去重（同一 URL 只保留一次）
     seen, out = set(), []
     for it in items:

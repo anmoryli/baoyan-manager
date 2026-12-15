@@ -55,12 +55,14 @@ def list_notices():
         "changed": query_bool("changed"),
         "include_aggregator": query_bool("include_aggregator"),
         "relevant_only": query_bool("relevant", True),
+        "page": request.args.get("page", 1),
+        "per_page": request.args.get("per_page", 30),
     }
     res = svc.search(f)
     light = []
     for n in res["items"]:
         light.append({k: v for k, v in n.items() if k != "raw_text"})
-    return ok({"items": light, "total": res["total"]})
+    return ok({"items": light, "total": res["total"], "page": res["page"], "per_page": res["per_page"]})
 
 
 @bp.get("/notices/changes")

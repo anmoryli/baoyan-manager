@@ -1,6 +1,7 @@
+import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, FilePlus2, Plus, RefreshCw, Search, Star, Trash2, X } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, FilePlus2, Plus, RefreshCw, Search, Star, Trash2, X, ArrowLeft, ArrowRight } from 'lucide-react'
 import { api } from '../lib/api'
 import { openExternal } from '../lib/bridge'
 import { countdown, cx, fmtAgo, fmtDateFull, fmtDateTime } from '../lib/format'
@@ -844,6 +845,7 @@ function SourcesTab({ onRefreshed }: { onRefreshed: () => void }) {
 
   const failedNames = (summary?.failed_sources || []).map((id) => items.find((s) => s.id === id)?.name || id)
 
+  const sourcesPage = usePages(items)
   if (loading) return <Loading text="正在载入数据源…" />
 
   return (
@@ -904,6 +906,7 @@ function SourcesTab({ onRefreshed }: { onRefreshed: () => void }) {
         </div>
       )}
 
+      {sourcesPage.controls}
       <div style={{ overflowX: 'auto' }}>
         <table className="table">
           <thead>
@@ -920,7 +923,7 @@ function SourcesTab({ onRefreshed }: { onRefreshed: () => void }) {
             </tr>
           </thead>
           <tbody>
-            {items.map((s) => (
+            {sourcesPage.rows.map((s) => (
               <tr key={s.id}>
                 <td>
                   <div style={{ fontWeight: 700 }}>{s.name}</div>
@@ -1086,6 +1089,7 @@ function ChangesTab({
     }
   }
 
+  const changesPage = usePages(items)
   if (loading) return <Loading text="正在查询官方变动…" />
   if (!items.length) {
     return <Empty title="暂时没有官方变动" desc="当官网更新报名时间或发布延期通知时，这里会列出受影响的申请和提醒。" />
@@ -1093,7 +1097,8 @@ function ChangesTab({
 
   return (
     <div className="stack">
-      {items.map((c) => {
+      {changesPage.controls}
+      {changesPage.rows.map((c) => {
         const n = c.notice
         const flag = changeFlag(n)
         const hasImpact = c.applications.length > 0 || c.events.length > 0
@@ -1186,6 +1191,8 @@ export default function Notices() {
   const [qInput, setQInput] = useState('')
   const [items, setItems] = useState<Notice[]>([])
   const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [perPage, setPerPage] = useState(30)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [selected, setSelected] = useState<number | null>(null)
@@ -1224,6 +1231,8 @@ export default function Notices() {
     return () => clearTimeout(t)
   }, [qInput])
 
+  useEffect(() => { setPage(1) }, [filters])
+
   const query = useMemo(
     () => ({
       q: filters.q || undefined,
@@ -1238,8 +1247,10 @@ export default function Notices() {
       favorite: filters.favorite ? 1 : undefined,
       include_aggregator: filters.includeAggregator ? 1 : undefined,
       relevant: filters.relevant ? 1 : 0,
+      page,
+      per_page: perPage,
     }),
-    [filters]
+    [filters, page, perPage]
   )
 
   useEffect(() => {
@@ -1247,11 +1258,12 @@ export default function Notices() {
     const key = JSON.stringify(query)
     // 只有筛选条件变化时才显示加载态；收藏、同步之后的刷新不打断列表。
     if (shownKey.current !== key) setLoading(true)
-    api<{ items: Notice[]; total: number }>('/api/notices', { query })
+    api<{ items: Notice[]; total: number; page: number }>('/api/notices', { query })
       .then((r) => {
         if (cancelled) return
         setItems(r.items || [])
         setTotal(r.total ?? 0)
+        setPage(r.page)
         setError('')
         shownKey.current = key
       })
@@ -1439,6 +1451,11 @@ export default function Notices() {
             )}
             <span className="grow" />
             {!filters.includeAggregator && <span className="small dim">已隐藏聚合站通知</span>}
+            <label className="small dim">每页
+              <select className="select sm" value={perPage} onChange={e => {setPerPage(Number(e.target.value));setPage(1)}}>
+                {[20,30,50,100].map(n => <option key={n} value={n}>{n} 条</option>)}
+              </select>
+            </label>
           </div>
 
           {error && (
@@ -1479,6 +1496,11 @@ export default function Notices() {
               ))}
             </div>
           )}
+          {total > perPage && <div className="row" style={{justifyContent:'center',marginTop:18,gap:10}}>
+            <button className="btn sm" disabled={page<=1} onClick={()=>setPage(p=>p-1)}><ArrowLeft size={14}/>上一页</button>
+            <span className="small muted">第 <input aria-label="跳至页码" className="input sm" type="number" min={1} max={Math.ceil(total/perPage)} key={page} defaultValue={page} style={{width:72}} onKeyDown={e=>{if(e.key==="Enter") e.currentTarget.blur()}} onBlur={e=>setPage(Math.max(1,Math.min(Math.ceil(total/perPage),Math.trunc(Number(e.target.value)) || 1)))}/> / {Math.ceil(total/perPage)} 页 · 共 {total} 条</span>
+            <button className="btn sm" disabled={page>=Math.ceil(total/perPage)} onClick={()=>setPage(p=>p+1)}>下一页<ArrowRight size={14}/></button>
+          </div>}
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Bell, Calendar as CalendarIcon, ChevronLeft, ChevronRight, ExternalLink, List, Mail, Plus, RefreshCw, Send, Trash2 } from 'lucide-react'
@@ -439,16 +440,17 @@ export default function Schedule() {
     () => events.filter((e) => (!onlyUndone || !e.done) && (!kindFilter || e.kind === kindFilter)),
     [events, onlyUndone, kindFilter],
   )
+  const paged = usePages(filtered, kindFilter + onlyUndone)
   const groups = useMemo(() => {
     const map = new Map<string, EventItem[]>()
-    for (const e of filtered) {
+    for (const e of paged.rows) {
       const key = (e.starts_at || '').slice(0, 7) || '未定时间'
       const arr = map.get(key)
       if (arr) arr.push(e)
       else map.set(key, [e])
     }
     return Array.from(map.entries())
-  }, [filtered])
+  }, [paged.rows])
 
   // ---------------------------------------------------------------- 时间线
 
@@ -644,6 +646,7 @@ export default function Schedule() {
             </button>
           </div>
 
+          {paged.controls}
           {eventsLoading ? (
             <Loading text="正在读取日程…" />
           ) : groups.length === 0 ? (

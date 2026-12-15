@@ -630,33 +630,27 @@ def search(filters: dict) -> dict:
         sql += " AND is_aggregator=0"
     if filters.get("relevant_only", True):
         sql += " AND relevant=1"
-    sql += " ORDER BY COALESCE(apply_end, published_at, '') DESC, id DESC LIMIT 600"
-    rows = [notice_dict(r) for r in db.q(sql, params)]
+    # 先筛选，再计数和分页，避免后面的匹配记录被漏掉。
     t = today()
-    out = []
-    for n in rows:
+    if filters.get("status"):
+        sql += """ AND CASE WHEN COALESCE(apply_end,'')='' AND COALESCE(apply_start,'')='' THEN '未注明'
+                  WHEN apply_end<>'' AND apply_end<? THEN '已截止'
+                  WHEN apply_start>? THEN '未开始' ELSE '报名中' END=?"""
+        params.extend([t, t, filters["status"]])
+    if filters.get("soon"):
+        sql += " AND julianday(apply_end)-julianday(?) BETWEEN 0 AND ?"
+        params.extend([t, int(filters["soon"])])
+    if filters.get("changed"):
+        sql += " AND (change_flag<>'' OR supersedes_id IS NOT NULL)"
+    total = db.q1(sql.replace("SELECT *", "SELECT COUNT(*) AS n", 1), params)["n"]
+    per_page = min(100, max(1, int(filters.get("per_page") or 30)))
+    page = min(max(1, (total + per_page - 1) // per_page), max(1, int(filters.get("page") or 1)))
+    sql = sql.replace("SELECT *", "SELECT *, julianday(apply_end)-julianday(?) AS days_left", 1)
+    sql += " ORDER BY COALESCE(apply_end, published_at, '') DESC, id DESC LIMIT ? OFFSET ?"
+    out = [notice_dict(r) for r in db.q(sql, [t, *params, per_page, (page - 1) * per_page])]
+    for n in out:
         n["apply_status"] = apply_status(n)
-        if filters.get("status") and n["apply_status"] != filters["status"]:
-            continue
-        days = None
-        if n.get("apply_end"):
-            try:
-                days = (time.mktime(time.strptime(n["apply_end"], "%Y-%m-%d")) - time.mktime(time.strptime(t, "%Y-%m-%d"))) / 86400
-            except Exception:
-                days = None
-        n["days_left"] = days
-        if filters.get("soon"):
-            try:
-                limit = int(filters["soon"])
-            except Exception:
-                limit = 7
-            if days is None or days < 0 or days > limit:
-                continue
-        if filters.get("changed"):
-            if not n.get("change_flag") and not n.get("supersedes_id"):
-                continue
-        out.append(n)
-    return {"items": out, "total": len(out)}
+    return {"items": out, "total": total, "page": page, "per_page": per_page}
 
 
 def impacted(notice_id: int) -> dict:

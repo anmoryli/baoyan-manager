@@ -19,7 +19,7 @@ def _background_maintenance(app: Flask) -> None:
         time.sleep(25)
         while True:
             try:
-                interval = float(db.get_setting("refresh_interval_hours", 6) or 6)
+                interval = float(db.get_setting("refresh_interval_hours", 0.5) or 0.5)
                 last = db.get_setting("notices_last_refresh", "") or ""
                 stale = True
                 if last:
@@ -38,7 +38,7 @@ def _background_maintenance(app: Flask) -> None:
                     db.set_setting("refresh_job", result)
             except Exception:
                 pass
-            time.sleep(600)
+            time.sleep(60)
 
     threading.Thread(target=loop, name="byq-maintenance", daemon=True).start()
 
