@@ -1,0 +1,25 @@
+"""用相同报名条件验证投递优先级。"""
+from byq.services import positioning as pos
+
+
+def test_reach():
+    n = dict(school="清华大学", college="计算机科学与技术系", program="计算机科学与技术")
+    p = dict(major=n["program"], rank=2, rank_total=100, research="无论文")
+    cmp = {"hard_conditions": [{"met": True}]}
+    assert pos.assess(p, n, cmp)[0] == "低优先级"
+    p["research"] = "第一作者已发表论文"
+    assert pos.assess(p, n, cmp)[0] == "冲刺"
+    assert pos.assess(p, dict(n, school="北京大学", program="数学", college="数学学院"), cmp)[0] == "低优先级"
+    assert pos.assess(dict(p, rank=101), n, cmp)[0] == "低优先级"
+    assert pos.assess(p, n, {"hard_conditions": [{"met": False}]})[0] == "暂缓"
+
+
+def test_archive(monkeypatch):
+    n = dict(school="北京大学", college="计算机学院", title="推免拟录取名单", year=2027)
+    assert not pos.available(n)
+    assert not pos.available(dict(n, title="推免通知", year=2020))
+    monkeypatch.setattr(pos.db, "q", lambda *args: [
+        dict(url="https://cs.pku.edu.cn/a", title="推免复试名单"),
+        dict(url="https://fake.edu.cn.example.com/b", title="推免复试名单")])
+    assert [s["url"] for s in pos.history(n)] == [
+        "https://cs.pku.edu.cn/info/1022/3936.htm", "https://cs.pku.edu.cn/a"]

@@ -69,6 +69,7 @@ Section
   ; 随包只交付代码和手册，密钥由运行机器或服务端管理。
   SetOutPath "$INSTDIR\resources\backend\app\byq\services"
   File "..\..\backend\byq\services\agent.py"
+  File "..\..\backend\byq\services\positioning.py"
   File "..\..\backend\byq\services\llm.py"
   File "..\..\backend\byq\services\notices.py"
   File "..\..\backend\byq\services\scraper.py"

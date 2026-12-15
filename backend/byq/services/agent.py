@@ -22,7 +22,7 @@ from .. import config, db
 from . import conditions, llm
 from . import materials as mat_svc
 from . import notices as notice_svc
-from . import profile_extract, scraper
+from . import profile_extract, scraper, positioning
 
 _tool_call_var: ContextVar[str | None] = ContextVar("byq_tool_call", default=None)
 _tls = threading.local()
@@ -243,7 +243,7 @@ def _t_read_profile() -> str:
     assert r is not None
     r.tool_progress("正在读取档案字段…")
     p = profile_extract.profile()
-    keys = ["major", "rank", "rank_total", "gpa", "cet4", "cet6", "ielts", "toefl", "research", "competitions", "interests", "region_pref", "qualification"]
+    keys = ["undergrad_school", "major", "rank", "rank_total", "gpa", "cet4", "cet6", "ielts", "toefl", "research", "competitions", "interests", "region_pref", "qualification"]
     out = {k: p.get(k, "") for k in keys if p.get(k, "")}
     pct = conditions.profile_rank_percent(p)
     if pct:
@@ -257,8 +257,24 @@ def _t_search_notices(region: str = "", discipline: str = "", batch: str = "", k
     r = _current
     assert r is not None
     r.tool_progress("正在检索本地通知库…")
-    res = notice_svc.search({"region": region, "discipline": discipline, "stage": batch, "q": keyword})
-    items = res["items"]
+    filters = {"region": region, "discipline": discipline, "stage": batch, "q": keyword}
+    items = []
+    page = 1
+    while True:
+        r.check_cancel()
+        res = notice_svc.search(dict(filters, page=page, per_page=100))
+        items.extend(res["items"])
+        if r.kind != "定位" or len(items) >= res["total"] or not res["items"]:
+            break
+        page += 1
+    if r.kind == "定位":
+        prof = profile_extract.profile()
+        # 排序后每校保留最合适的一条，模型也只看到通过筛选的候选。
+        schools = {}
+        for n in sorted((n for n in items if positioning.available(n)), key=lambda n: _priority(prof, n)):
+            if _priority(prof, n)[0] < positioning.ORDER.index("低优先级"):
+                schools.setdefault(n["school"], n)
+        items = list(schools.values())
     r.tool_progress(f"匹配到 {len(items)} 条通知，正在整理…")
     out = []
     for n in items[:10]:
@@ -574,9 +590,17 @@ def _candidate_notices(r: Run, calls: list[tuple[str, dict, str]]) -> list[dict]
                     seen[n["id"]] = n
         except Exception:
             continue
-    weight = {"报名中": 0, "未开始": 1, "未注明": 2, "已截止": 9}
-    cands = sorted(seen.values(), key=lambda n: (weight.get(notice_svc.apply_status(n), 5), n.get("apply_end") or "9999-99-99", n["id"]))
-    return [n for n in cands if notice_svc.apply_status(n) != "已截止"][:4]
+    selected = {}
+    for n in sorted(seen.values(), key=lambda n: _priority(prof, n)):
+        tier, _ = positioning.assess(prof, n, conditions.compare(prof, n, verified=False))
+        if tier not in ("低优先级", "暂缓"):
+            selected.setdefault(n["school"], n)
+    return list(selected.values())[:4]
+
+
+def _priority(prof, n):
+    tier, _ = positioning.assess(prof, n, conditions.compare(prof, n, verified=False))
+    return positioning.ORDER.index(tier), n.get("apply_end") or "9999-99-99", n["id"]
 
 
 def _seed_messages(calls: list[tuple[str, dict, str]]) -> list[Any]:
@@ -615,41 +639,24 @@ def preflight_chat(r: Run) -> list[Any]:
 # ---------------------------------------------------------------- 建议汇总
 
 
-def _answer_sentences(answer: str, school: str) -> list[str]:
-    out = []
-    for s in re.split(r"[。\n；;]+", answer):
-        s = s.strip(" -*·•0123456789.、")
-        if school and school in s and 8 <= len(s) <= 160:
-            out.append(s)
-    return out[:3]
-
-
 def build_recommendations(r: Run, answer: str) -> list[dict]:
     prof = profile_extract.profile()
     items: list[dict] = []
-    used_notice: set[int] = set()
-    saved = list(r.facts["saved"])
     for nid in list(r.facts["compared"].keys()):
         n = r.facts["notices"].get(nid) or _notice(nid)
         if not n:
             continue
-        used_notice.add(nid)
         verified = bool(r.facts["verified"].get(nid, {}).get("verified"))
         # 预检时比对发生在核对原文之前；这里按最终的核对结果重新比对一次
         cmp = conditions.compare(profile_extract.profile(), n, verified=verified)
         r.facts["compared"][nid] = cmp
-        s = next((x for x in saved if x["school"] and x["school"] in (n["school"] or "")), None)
-        reasons = []
-        if s and s.get("reason"):
-            reasons.append({"text": s["reason"], "kind": "AI 判断"})
-        for sent in _answer_sentences(answer, n["school"]):
-            if not any(sent in x["text"] for x in reasons):
-                reasons.append({"text": sent, "kind": "AI 判断"})
-        if not reasons:
-            reasons.append({"text": "AI 未给出具体理由，请以官网条件与自身情况为准。", "kind": "AI 判断"})
+        tier, detail = positioning.assess(prof, n, cmp)
+        if not positioning.available(n) or tier in ("暂缓", "低优先级"):
+            continue
+        refs = positioning.history(n)
+        reasons = [{"kind": "投递建议", "text": tier}, {"kind": "定位依据", "text": detail}]
+        reasons.extend({"kind": "院系参考", "text": ref["title"]} for ref in refs)
         next_actions = []
-        if s and s.get("next_step"):
-            next_actions.append(s["next_step"])
         if n.get("apply_end"):
             next_actions.append(f"在 {n['apply_end']} 前完成报名" + ("（官网未注明具体时间）" if n.get("deadline_time_note") else ""))
         next_actions.append("核对原文材料清单并建立申请")
@@ -669,34 +676,12 @@ def build_recommendations(r: Run, answer: str) -> list[dict]:
                 "hard_conditions": cmp["hard_conditions"],
                 "missing_evidence": missing,
                 "match_reasons": reasons,
-                "sources": [_src(n, verified, r.facts["verified"].get(nid, {}).get("fetched_at", ""))],
+                "sources": [_src(n, verified, r.facts["verified"].get(nid, {}).get("fetched_at", ""))] + [_src(ref, False) for ref in refs],
                 "next_actions": next_actions[:3],
                 "status": status,
                 "notice_id": nid,
             }
         )
-    for s in saved:
-        if any(s["school"] and s["school"] in (it["school"] or "") for it in items):
-            continue
-        if not s.get("school"):
-            continue
-        items.append(
-            {
-                "school": s["school"],
-                "college": s.get("college", ""),
-                "program": s.get("program", ""),
-                "batch": s.get("batch", ""),
-                "year": None,
-                "hard_conditions": [],
-                "missing_evidence": ["未在本地通知库中找到对应的官方通知，条件与截止时间均待核实"],
-                "match_reasons": [{"text": s.get("reason", ""), "kind": "AI 判断"}],
-                "sources": [],
-                "next_actions": [s.get("next_step") or "到官网核对招生简章", "找到官方通知后再建立申请"],
-                "status": "待核实",
-                "notice_id": None,
-            }
-        )
-    _ = prof
     return items[:6]
 
 
@@ -787,6 +772,9 @@ def _run(r: Run) -> None:
         if r.kind == "定位":
             seed = preflight(r)
             question = r.question or "请根据我的档案和本地通知，给出院校定位建议。"
+            shortlist = build_recommendations(r, "")
+            evidence = [(it["school"], it["college"], it["match_reasons"]) for it in shortlist]
+            question += "\n仅分析以下候选，遵守投递建议，报名达标不代表录取优势。禁止添加院校、估算概率或承诺保底。空列表时说明证据不足并建议补充材料。历史资料仅供参考。\n" + json.dumps(evidence, ensure_ascii=False)
         else:
             seed = preflight_chat(r)
             question = r.question

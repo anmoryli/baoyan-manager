@@ -131,10 +131,8 @@ def test_positioning_run_streams_tools_and_answer(client, ai_env):
     assert conds["英语六级 ≥ 425"]["met"] is True
     assert factual["sources"][0]["verified_live"] is True
     assert factual["status"] == "符合硬性条件"
-    assert all(m["kind"] == "AI 判断" for m in factual["match_reasons"])
-    judged = next(x for x in rec if x["school"] == "浙江大学")
-    assert judged["status"] == "待核实" and judged["hard_conditions"] == []
-    assert any("未在本地通知库中找到" in m for m in judged["missing_evidence"])
+    assert factual["match_reasons"][0]["kind"] == "投递建议"
+    assert all(x["school"] != "浙江大学" for x in rec)
 
     # 7) 运行详情与历史可回放；可从建议直接建立申请
     detail = client.get(f"/api/ai/runs/{run_id}").get_json()
