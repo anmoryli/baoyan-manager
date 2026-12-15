@@ -29,8 +29,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "日期被拆成 <div class=\"time\"><em>日</em><span>年.月</span></div>，取文本后形如 '082026.10'，用 date_regex 解析。标题在 div.name（可能被 CSS 截断），<a> 的 title 属性是完整标题。该栏目仅 5 条且为静态分页（VSB CMS，页码形如 tjms/1.htm，顺序为倒序），故 page_url_template 留空。"
+    "max_pages": 5,
+    "notes": "日期被拆成 <div class=\"time\"><em>日</em><span>年.月</span></div>，取文本后形如 '082026.10'，用 date_regex 解析。标题在 div.name（可能被 CSS 截断），<a> 的 title 属性是完整标题。该栏目仅 5 条且为静态分页（VSB CMS，页码形如 tjms/1.htm，顺序为倒序），故 page_url_template 留空。",
+    "auto_page": true
   },
   {
     "id": "fudan_grad",
@@ -62,8 +63,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "栏目 15003(夏令营/推免) 会自动落到子栏目 15028(简章目录)，15029(招生动态) 才是真正有推免通知的列表。部分详情页正文是 PDF 内嵌（wp_pdf_player），文本为空，属正常现象。"
+    "max_pages": 5,
+    "notes": "栏目 15003(夏令营/推免) 会自动落到子栏目 15028(简章目录)，15029(招生动态) 才是真正有推免通知的列表。部分详情页正文是 PDF 内嵌（wp_pdf_player），文本为空，属正常现象。",
+    "auto_page": true
   },
   {
     "id": "xjtu_grad",
@@ -95,8 +97,9 @@
     "detail_selector": "#vsb_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "行内 <a> 同时包含 <span class=\"date fr\">日期</span> 与标题文本，因此 title_selector=a 取到的文本会带日期前缀；<a> 的 title 属性是干净标题，建议优先使用。前两条是指向 PDF / 招生目录系统的外链，不是普通详情页。"
+    "max_pages": 5,
+    "notes": "行内 <a> 同时包含 <span class=\"date fr\">日期</span> 与标题文本，因此 title_selector=a 取到的文本会带日期前缀；<a> 的 title 属性是干净标题，建议优先使用。前两条是指向 PDF / 招生目录系统的外链，不是普通详情页。",
+    "auto_page": true
   },
   {
     "id": "sysu_grad",
@@ -128,9 +131,10 @@
     "detail_selector": "#content",
     "detail_date_selector": null,
     "page_url_template": "https://graduate.sysu.edu.cn/zsw/postgraduate?page={page}",
-    "max_pages": 3,
+    "max_pages": 5,
     "notes": "服务端分页 ?page=N（N>=0，第 0 页即 list_url）。该站没有独立的推免栏目，推免通知混在硕士招生列表里。 分页参数 page 从 0 开始，page=0 即列表页地址（page_start=0）。",
-    "page_start": 0
+    "page_start": 0,
+    "auto_page": true
   },
   {
     "id": "scu_grad",
@@ -162,8 +166,9 @@
     "detail_selector": "div.content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "日期格式为 %Y/%m/%d。列表里会混入指向四川省教育考试院等外站的条目（详情页结构不同）。/xly(夏令营&预推免) 会 302 到登录页，不可用。"
+    "max_pages": 5,
+    "notes": "日期格式为 %Y/%m/%d。列表里会混入指向四川省教育考试院等外站的条目（详情页结构不同）。/xly(夏令营&预推免) 会 302 到登录页，不可用。",
+    "auto_page": true
   },
   {
     "id": "csu_grad",
@@ -195,8 +200,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "每行是 bootstrap 栅格：div.col-xl-2 里是 div.date_day(日) + div.date_yearly(年 / 月)，取 div.col-xl-2 的文本后用 date_regex 解析。item_selector 用属性选择器是为了跳过同样 class 的纯间距 div。"
+    "max_pages": 5,
+    "notes": "每行是 bootstrap 栅格：div.col-xl-2 里是 div.date_day(日) + div.date_yearly(年 / 月)，取 div.col-xl-2 的文本后用 date_regex 解析。item_selector 用属性选择器是为了跳过同样 class 的纯间距 div。",
+    "auto_page": true
   },
   {
     "id": "scut_grad",
@@ -228,8 +234,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://yz.scut.edu.cn/sszs/list{page}.htm",
-    "max_pages": 3,
-    "notes": "每行第一个 <a href=\"javascript:void(0)\"> 是占位空链接，所以 link/title 选择器必须用 a[target=\"_blank\"]。分页为 Webplus 风格 listN.htm（第 1 页即 list.htm）。"
+    "max_pages": 5,
+    "notes": "每行第一个 <a href=\"javascript:void(0)\"> 是占位空链接，所以 link/title 选择器必须用 a[target=\"_blank\"]。分页为 Webplus 风格 listN.htm（第 1 页即 list.htm）。",
+    "auto_page": true
   },
   {
     "id": "ruc_grad",
@@ -261,8 +268,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "列表里 <span> 只有日期一个用途，可直接当 date_selector。"
+    "max_pages": 5,
+    "notes": "列表里 <span> 只有日期一个用途，可直接当 date_selector。",
+    "auto_page": true
   },
   {
     "id": "uestc_grad",
@@ -294,8 +302,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "共 34 条，静态分页（VSB CMS，形如 tzgg/2.htm、tzgg/1.htm，页码为倒序），未给模板。zsxc1/xly.htm(夏令营) 页面只有各学院入口链接，没有通知列表。"
+    "max_pages": 5,
+    "notes": "共 34 条，静态分页（VSB CMS，形如 tzgg/2.htm、tzgg/1.htm，页码为倒序），未给模板。zsxc1/xly.htm(夏令营) 页面只有各学院入口链接，没有通知列表。",
+    "auto_page": true
   },
   {
     "id": "nwpu_grad",
@@ -327,8 +336,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "静态分页（VSB CMS，形如 zsgg/6.htm，页码倒序）。行内 <span> 只有日期。"
+    "max_pages": 5,
+    "notes": "静态分页（VSB CMS，形如 zsgg/6.htm，页码倒序）。行内 <span> 只有日期。",
+    "auto_page": true
   },
   {
     "id": "sdu_grad",
@@ -360,8 +370,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "日期在 <time class=\"times\"><span>日</span>年.月</time>，文本形如 '092026.12'。列表会混入山东省教育考试院等外链。"
+    "max_pages": 5,
+    "notes": "日期在 <time class=\"times\"><span>日</span>年.月</time>，文本形如 '092026.12'。列表会混入山东省教育考试院等外链。",
+    "auto_page": true
   },
   {
     "id": "cqu_grad",
@@ -393,8 +404,9 @@
     "detail_selector": "div.content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "整站为静态 HTML，链接是相对路径 ./news/YYYY-MM/ID.html。"
+    "max_pages": 5,
+    "notes": "整站为静态 HTML，链接是相对路径 ./news/YYYY-MM/ID.html。",
+    "auto_page": true
   },
   {
     "id": "neu_grad",
@@ -426,8 +438,9 @@
     "detail_selector": "div.article",
     "detail_date_selector": null,
     "page_url_template": "https://yz.neu.edu.cn/5932/list{page}.htm",
-    "max_pages": 3,
-    "notes": "Webplus CMS 分页 listN.htm（第 1 页即 list.htm）。div.article 含标题+元信息+正文，正文本身在 div.wp_articlecontent。"
+    "max_pages": 5,
+    "notes": "Webplus CMS 分页 listN.htm（第 1 页即 list.htm）。div.article 含标题+元信息+正文，正文本身在 div.wp_articlecontent。",
+    "auto_page": true
   },
   {
     "id": "ecnu_grad",
@@ -459,8 +472,9 @@
     "detail_selector": "div.article",
     "detail_date_selector": null,
     "page_url_template": "https://yjszs.ecnu.edu.cn/43258/list{page}.htm",
-    "max_pages": 3,
-    "notes": "页面上有 4 个 ul.news_list（正文列表 + 3 个侧栏推荐），必须用 div.col_news_list 前缀限定，否则会多出 11 条无日期的侧栏条目。Webplus 分页 listN.htm。"
+    "max_pages": 5,
+    "notes": "页面上有 4 个 ul.news_list（正文列表 + 3 个侧栏推荐），必须用 div.col_news_list 前缀限定，否则会多出 11 条无日期的侧栏条目。Webplus 分页 listN.htm。",
+    "auto_page": true
   },
   {
     "id": "tongji_grad",
@@ -492,8 +506,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "共 145 条，静态分页（VSB CMS，形如 ggtz/7.htm，页码倒序）。相当一部分详情页正文是内嵌 PDF（showVsbpdfIframe），文本长度为 0，属正常。"
+    "max_pages": 5,
+    "notes": "共 145 条，静态分页（VSB CMS，形如 ggtz/7.htm，页码倒序）。相当一部分详情页正文是内嵌 PDF（showVsbpdfIframe），文本长度为 0，属正常。",
+    "auto_page": true
   },
   {
     "id": "whu_grad",
@@ -525,8 +540,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "注意：yz.whu.edu.cn 会跳到“研究生招生服务平台”登录页，必须用 wdyz.whu.edu.cn。sszs/tms.htm(推免生) 目前只有 1 条，sszs/xly.htm(夏令营) 8 条但最新为 2024 年，故用通知公告。"
+    "max_pages": 5,
+    "notes": "注意：yz.whu.edu.cn 会跳到“研究生招生服务平台”登录页，必须用 wdyz.whu.edu.cn。sszs/tms.htm(推免生) 目前只有 1 条，sszs/xly.htm(夏令营) 8 条但最新为 2024 年，故用通知公告。",
+    "auto_page": true
   },
   {
     "id": "hust_grad",
@@ -558,8 +574,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "yz.hust.edu.cn 在本机不可达，gszs.hust.edu.cn 可用（注意是 http://）。共 677 条，静态分页（VSB CMS，形如 ggtz/45.htm，页码倒序）。"
+    "max_pages": 5,
+    "notes": "yz.hust.edu.cn 在本机不可达，gszs.hust.edu.cn 可用（注意是 http://）。共 677 条，静态分页（VSB CMS，形如 ggtz/45.htm，页码倒序）。",
+    "auto_page": true
   },
   {
     "id": "seu_grad",
@@ -591,8 +608,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://yzb.seu.edu.cn/6676/list{page}.htm",
-    "max_pages": 3,
-    "notes": "老式 table 布局：div#wp_news_w3 > table 的 tr 一半是分隔线行（无 <a>），所以 item_selector 必须加 :has(a)（soupsieve 支持）。Webplus 分页 listN.htm。"
+    "max_pages": 5,
+    "notes": "老式 table 布局：div#wp_news_w3 > table 的 tr 一半是分隔线行（无 <a>），所以 item_selector 必须加 :has(a)（soupsieve 支持）。Webplus 分页 listN.htm。",
+    "auto_page": true
   },
   {
     "id": "ouc_grad",
@@ -624,8 +642,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://yz.ouc.edu.cn/tzgg/list{page}.htm",
-    "max_pages": 3,
-    "notes": "Webplus 分页 listN.htm。列表里会混入微信公众号外链（mp.weixin.qq.com）。"
+    "max_pages": 5,
+    "notes": "Webplus 分页 listN.htm。列表里会混入微信公众号外链（mp.weixin.qq.com）。",
+    "auto_page": true
   },
   {
     "id": "hdu_grad",
@@ -653,8 +672,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://grs.hdu.edu.cn/13498/list{page}.htm",
-    "max_pages": 3,
-    "notes": "非 985/211/双一流（省部共建高校），tags 留空。浙江大学 yz.zju.edu.cn 在本机 DNS 被劫持到 198.18.x.x（本地代理 fake-ip），不可达，故用杭电补浙江片区的覆盖。Webplus 分页 listN.htm。"
+    "max_pages": 5,
+    "notes": "非 985/211/双一流（省部共建高校），tags 留空。浙江大学 yz.zju.edu.cn 在本机 DNS 被劫持到 198.18.x.x（本地代理 fake-ip），不可达，故用杭电补浙江片区的覆盖。Webplus 分页 listN.htm。",
+    "auto_page": true
   },
   {
     "id": "fudan_cs",
@@ -686,8 +706,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://cs.fudan.edu.cn/24753/list{page}.htm",
-    "max_pages": 3,
-    "notes": "日期在 <div class=\"news_date\"><div class=\"news_days\">日</div><div class=\"news_year\">年.月</div></div>，文本形如 '112023.05'，用 date_regex。Webplus 分页 listN.htm。"
+    "max_pages": 5,
+    "notes": "日期在 <div class=\"news_date\"><div class=\"news_days\">日</div><div class=\"news_year\">年.月</div></div>，文本形如 '112023.05'，用 date_regex。Webplus 分页 listN.htm。",
+    "auto_page": true
   },
   {
     "id": "nju_cs",
@@ -719,8 +740,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://cs.nju.edu.cn/1702/list{page}.htm",
-    "max_pages": 3,
-    "notes": "注意：南京大学研招网 yzb.nju.edu.cn/xlyxx/list.htm 的推免详情页正文全部是内嵌 PDF，detail_selector 取不到 200 字符，因此研究生院层级未收录南大，只收录了计算机学院。Webplus 分页 listN.htm。"
+    "max_pages": 5,
+    "notes": "注意：南京大学研招网 yzb.nju.edu.cn/xlyxx/list.htm 的推免详情页正文全部是内嵌 PDF，detail_selector 取不到 200 字符，因此研究生院层级未收录南大，只收录了计算机学院。Webplus 分页 listN.htm。",
+    "auto_page": true
   },
   {
     "id": "ustc_sist",
@@ -752,8 +774,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "日期文本形如 '发布时间：2025-04-22 (6108)'，用 date_regex 抓其中的 yyyy-MM-dd。卡片里还有一段 p.card-text 摘要，不要当标题。"
+    "max_pages": 5,
+    "notes": "日期文本形如 '发布时间：2025-04-22 (6108)'，用 date_regex 抓其中的 yyyy-MM-dd。卡片里还有一段 p.card-text 摘要，不要当标题。",
+    "auto_page": true
   },
   {
     "id": "buaa_cs",
@@ -785,8 +808,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "日期格式是 %Y.%m.%d（带点）。行内 <span> 只有日期，<h3> 是标题，<p> 是摘要。"
+    "max_pages": 5,
+    "notes": "日期格式是 %Y.%m.%d（带点）。行内 <span> 只有日期，<h3> 是标题，<p> 是摘要。",
+    "auto_page": true
   },
   {
     "id": "seu_cs",
@@ -818,8 +842,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://cse.seu.edu.cn/49469/list{page}.htm",
-    "max_pages": 3,
-    "notes": "页面上有多个 ul.news_list（正文 + 侧栏推荐），必须用 div.col_news_list 限定。49475(硕士招生) 的详情页正文几乎全是附件/PDF，detail_selector 取不到正文，故改用 49469(通知公告)，其中含“关于学院拟推荐XXXX届免试攻读研究生名单的公示”等推免通知。Webplus 分页 listN.htm。"
+    "max_pages": 5,
+    "notes": "页面上有多个 ul.news_list（正文 + 侧栏推荐），必须用 div.col_news_list 限定。49475(硕士招生) 的详情页正文几乎全是附件/PDF，detail_selector 取不到正文，故改用 49469(通知公告)，其中含“关于学院拟推荐XXXX届免试攻读研究生名单的公示”等推免通知。Webplus 分页 listN.htm。",
+    "auto_page": true
   },
   {
     "id": "csu_cs",
@@ -851,8 +876,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "共 109 条，静态分页（VSB CMS）。行内 <span> 只有日期。"
+    "max_pages": 5,
+    "notes": "共 109 条，静态分页（VSB CMS）。行内 <span> 只有日期。",
+    "auto_page": true
   },
   {
     "id": "whu_cs",
@@ -884,8 +910,9 @@
     "detail_selector": "div.article-content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "<a> 内同时包 <p>标题</p> 与 <span>日期</span>，所以 title/date 都要限定到子元素。详情页有两种 URL 形态（/info/... 与 content.jsp?urltype=...），都能用 div.article-content 抓到。"
+    "max_pages": 5,
+    "notes": "<a> 内同时包 <p>标题</p> 与 <span>日期</span>，所以 title/date 都要限定到子元素。详情页有两种 URL 形态（/info/... 与 content.jsp?urltype=...），都能用 div.article-content 抓到。",
+    "auto_page": true
   },
   {
     "id": "ruc_info",
@@ -917,8 +944,9 @@
     "detail_selector": "div.content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "详情页 URL 是 /xwgg/xygg/<32位hex>.htm，没有数字 id。div.title 是纯文本节点（不是 <a>），链接要取外层 a。"
+    "max_pages": 5,
+    "notes": "详情页 URL 是 /xwgg/xygg/<32位hex>.htm，没有数字 id。div.title 是纯文本节点（不是 <a>），链接要取外层 a。",
+    "auto_page": true
   },
   {
     "id": "scut_cs",
@@ -950,8 +978,9 @@
     "detail_selector": "div.wp_articlecontent",
     "detail_date_selector": null,
     "page_url_template": "https://www2.scut.edu.cn/cs/yjszs_45190/list{page}.htm",
-    "max_pages": 3,
-    "notes": "该栏目只有 6 条（研究生招生/硕士招生）。Webplus 分页 listN.htm。"
+    "max_pages": 5,
+    "notes": "该栏目只有 6 条（研究生招生/硕士招生）。Webplus 分页 listN.htm。",
+    "auto_page": true
   },
   {
     "id": "dlut_cs",
@@ -983,8 +1012,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "共 32 条，静态分页（VSB CMS，形如 xytz/2.htm，页码倒序）。yjsgz/zsxx.htm(研究生招生信息) 只有 1 条，故改用学院通知（其中含研究生招生/夏令营通知）。"
+    "max_pages": 5,
+    "notes": "共 32 条，静态分页（VSB CMS，形如 xytz/2.htm，页码倒序）。yjsgz/zsxx.htm(研究生招生信息) 只有 1 条，故改用学院通知（其中含研究生招生/夏令营通知）。",
+    "auto_page": true
   },
   {
     "id": "xidian_cs",
@@ -1015,8 +1045,9 @@
     "detail_selector": "div.v_news_content",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "共 733 条，静态分页（VSB CMS，形如 yjstz/48.htm，页码倒序）。yjsjy/zsxx.htm(招生信息) 只有 3 个子栏目入口，没有通知列表。"
+    "max_pages": 5,
+    "notes": "共 733 条，静态分页（VSB CMS，形如 yjstz/48.htm，页码倒序）。yjsjy/zsxx.htm(招生信息) 只有 3 个子栏目入口，没有通知列表。",
+    "auto_page": true
   },
   {
     "id": "hit_cs",
@@ -1048,8 +1079,34 @@
     "detail_selector": "div.article",
     "detail_date_selector": null,
     "page_url_template": null,
-    "max_pages": 1,
-    "notes": "该栏目只有 3 条（刚好达标）。日期在 div.news_meta 里拆成 news_days(日)+news_year(年/月)，文本形如 '282026/10'，用 date_regex。"
+    "max_pages": 5,
+    "notes": "该栏目只有 3 条（刚好达标）。日期在 div.news_meta 里拆成 news_days(日)+news_year(年/月)，文本形如 '282026/10'，用 date_regex。",
+    "auto_page": true
+  },
+  {
+    "id": "pku_cs",
+    "name": "北京大学计算机学院 · 研究生招生",
+    "school": "北京大学",
+    "college": "计算机学院",
+    "kind": "college",
+    "region": "北京",
+    "tags": [
+      "985",
+      "211",
+      "双一流"
+    ],
+    "disciplines": [
+      "计算机科学与技术",
+      "电子信息"
+    ],
+    "list_url": "https://cs.pku.edu.cn/zsxx/yjszs.htm",
+    "item_selector": "ul.list20 > li",
+    "title_selector": "h4",
+    "link_selector": "a",
+    "date_selector": ".time",
+    "detail_selector": ".v_news_content",
+    "auto_page": true,
+    "max_pages": 5
   },
   {
     "id": "baoyan_aggregator",

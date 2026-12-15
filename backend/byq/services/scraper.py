@@ -184,6 +184,25 @@ def parse_date_text(text: str, fmt: str | None = None, regex: str | None = None)
     return None
 
 
+def _next_link(html: str, url: str, page: int) -> str | None:
+    # 有些学校的页码是倒序的，优先跟着官网的下页链接走。
+    numeric = None
+    for a in soup_of(html).select("a[href]"):
+        href = a["href"].strip()
+        if not href or href.startswith("#"):
+            continue
+        target = norm_url(urljoin(url, href))
+        parts = urlsplit(target)
+        if parts.scheme not in ("http", "https") or parts.netloc != urlsplit(url).netloc:
+            continue
+        label = "".join(a.get_text().split()).strip("»›>→")
+        if label in ("下一页", "下页", "下一頁", "Next") or "next" in (a.get("rel") or []):
+            return target
+        if label in (str(page + 1), f"页面{page + 1}") and re.search(r"\d+(?:\.s?html?)?$", target):
+            numeric = target
+    return numeric
+
+
 def fetch_list(source: dict) -> dict:
     """抓取列表页。返回 {items:[{url,title,date}], etag, last_modified, not_modified}。"""
     cfg = source.get("config") or {}
@@ -195,33 +214,63 @@ def fetch_list(source: dict) -> dict:
     items: list[dict] = []
     etag = last_modified = None
     res: dict = {}
+    visited, error, nxt = set(), "", None
+    cursor = source.get("cursor") or {}
+    page = 1
     for i in range(pages):
         if i == 0:
             url = list_url
-        elif template:
+        elif i == 1 and nxt and cursor.get("url") and urlsplit(cursor["url"]).netloc == urlsplit(list_url).netloc:
+            # 每轮都看首页；历史页沿上次停下的位置继续。
+            url, page = cursor["url"], cursor["page"]
+        elif nxt:
+            url = nxt
+        elif template and not cfg.get("auto_page"):
             url = template.replace("{page}", str(page_start + i))
         else:
             break
-        res = fetch(url, etag=source.get("etag") if i == 0 else None, last_modified=source.get("last_modified") if i == 0 else None, extra_headers=extra_headers)
-        if res["status"] == 304:
-            return {"items": [], "not_modified": True}
-        etag = res.get("etag") or etag
-        last_modified = res.get("last_modified") or last_modified
+        if norm_url(url) in visited:
+            error = f"分页链接循环：{url}"
+            break
+        visited.add(norm_url(url))
+        try:
+            # 首页未变时，后页仍可能补发公告，上次未完成的正文也需要重试。
+            res = fetch(url, extra_headers=extra_headers)
+        except FetchError as exc:
+            if not i:
+                raise
+            error = f"第 {i + 1} 页抓取失败：{exc}"
+            break
+        if not i:
+            etag, last_modified = res.get("etag"), res.get("last_modified")
         if "json" in res:
             page_items = _parse_json_list(res["json"], cfg, url)
             items.extend(page_items)
             # 接口返回总条数时，按实际页数停止，避免只抓首页或空转剩余页。
             total = res["json"].get("data", {}).get("total") if isinstance(res["json"], dict) and isinstance(res["json"].get("data"), dict) else None
             size = int(cfg.get("page_size") or 20)
-            if total is not None and i + 1 >= (int(total) + size - 1) // size:
+            if total is not None and page >= (int(total) + size - 1) // size:
+                nxt = None
                 break
             if not page_items:
+                nxt = None
                 break
+            nxt = template.replace("{page}", str(page_start + page)) if template else None
+            page += 1
         else:
             page_items = _parse_html_list(res["text"], cfg, url)
+            nxt = _next_link(res["text"], url, page)
+            page += 1
+            previous = {old["url"] for old in items}
+            if page_items and all(it["url"] in previous for it in page_items):
+                error = f"第 {i + 1} 页内容重复"
+                break
             items.extend(page_items)
             if not page_items:
+                error = f"第 {i + 1} 页为空，请检查解析规则"
                 break
+    if not items:
+        raise FetchError("列表为空，请检查官网栏目和解析规则")
     # 去重（同一 URL 只保留一次）
     seen, out = set(), []
     for it in items:
@@ -231,7 +280,8 @@ def fetch_list(source: dict) -> dict:
         seen.add(u)
         it["url"] = u
         out.append(it)
-    return {"items": out, "etag": etag, "last_modified": last_modified, "not_modified": False, "insecure": res.get("insecure")}
+    resume = {"url": nxt, "page": page} if nxt and not error and nxt not in visited else {}
+    return {"items": out, "etag": etag, "last_modified": last_modified, "not_modified": False, "insecure": res.get("insecure"), "error": error, "pages": len(visited), "cursor": resume}
 
 
 def _parse_html_list(html: str, cfg: dict, base_url: str) -> list[dict]:

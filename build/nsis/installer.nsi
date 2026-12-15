@@ -73,6 +73,8 @@ Section
   File "..\..\backend\byq\services\llm.py"
   File "..\..\backend\byq\services\notices.py"
   File "..\..\backend\byq\services\scraper.py"
+  SetOutPath "$INSTDIR\resources\backend\app\byq\data"
+  File "..\..\backend\byq\data\sources.json"
   SetOutPath "$INSTDIR\resources\backend\app\byq\api"
   File "..\..\backend\byq\api\notices_api.py"
   File "..\..\backend\byq\api\ai_api.py"
