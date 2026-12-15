@@ -28,7 +28,8 @@
 
 ## 混元和本机管理页
 
-- 学生端内置配置使用 `tencent/Hunyuan-MT-7B`，请求地址为 `https://api.siliconflow.cn/v1/chat/completions`。设置页只填到 `/v1`，客户端会补全路径。个人设置优先于随包配置。
+- 学生端从已绑定设备的 HTTPS 服务器读取模型配置。部署时将进程变量 BYQ_AI_SERVER 指向已注册的同步服务地址，接口约定见 docs/服务器AI开发提示词.md。AI 页面每 30 秒检查配置，每轮请求固定模型修订。Windows 本机调试可使用系统凭据 baoyan-quanliucheng / local-model 和用户数据目录中的 local-model.enabled 标记，调用硅基流动混元模型。
+- 工具进度在问题下方展示，完成后点“工具活动”查看耗时和来源。通知检索先筛选再分页。自动刷新默认间隔 30 分钟，需保持程序运行。
 - 发起 AI 问答时，问题和相关档案会发给模型服务。询问自己的个人陈述等材料时，匹配材料的文字也会随问题发送。运营后台的同步授权单独管理。
 - 查询招生通知时，模型提取筛选词，客户端只接受问题里出现的地区、批次、学校关键词和专业。结果中的标题和截止日期来自本地通知库。
 - 管理员在项目目录双击 `ops-backend/start-admin.cmd`，浏览器打开 [本机管理页](http://127.0.0.1:8766/admin/login)。本机地址仅供本机访问，异地客户端同步需要单独部署可访问的 HTTPS 服务。
@@ -75,7 +76,7 @@ BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的�
 见应用内「关于与帮助」。验证范围与未验证项见交付说明。
 
 
-### 在 Windows 上构建带混元配置的学生端
+### 在 Windows 上构建学生端
 
 已有 `build/win/win-unpacked` 桌面程序和 Windows 版 NSIS 时，在项目根目录执行以下 PowerShell 命令。构建使用独立目录，首次执行时在该目录安装锁文件指定的依赖。
 
@@ -97,6 +98,6 @@ try {
 
 在 Windows 上检查 AI 对话页时，先确认 `build/win/resources` 下有构建好的 static、fonts 和 manual 目录，电脑已安装 Edge，且 build/automation 已按锁文件安装依赖。运行 `node build/automation/advisor-win.js`，脚本会创建独立的演示档案，用本机模拟模型检查长回答、刷新续接、换行和窗口缩放。
 
-构建前在 `build/win/private/ai_api.json` 填写 `base_url`、`model` 和 `api_key`。该文件已排除在 Git 外。密钥随 EXE 分发，接收方可以提取并复用密钥，额度由同一个账户承担。只分发 `dist/保研全流程管理.exe`。
+打包脚本排除 ai_api.json。分发时只取 dist/保研全流程管理.exe。首次解包通常位于本地应用数据目录，系统盘剩余不足 1250 MB 时改用 EXE 旁的 .baoyan- 开头的目录，需要写入权限。学生数据仍在用户目录。
 
-脚本更新前端、agent.py、llm.py 和随包配置。校验通过后替换同名 EXE，上一份自动备份到 `build/win/private`。每次构建使用独立的解包目录。其他后端文件或桌面外壳变更时先走完整打包流程。
+校验通过后替换同名 EXE，上一份备份到 build/win/private。旧包包含旧凭据，请妥善保管。其他桌面外壳变更时先走完整打包流程。

@@ -26,12 +26,13 @@ OutFile "${OUTFILE}"
   Icon "/work/icons/icon.ico"
 !endif
 RequestExecutionLevel user
-SetCompressor /SOLID lzma
+SetCompressor zlib
 ShowInstDetails nevershow
 AutoCloseWindow true
 BrandingText " "
 
 !include "MUI2.nsh"
+!include "FileFunc.nsh"
 !define MUI_ABORTWARNING
 !define MUI_TEXT_INSTALLING "正在解包程序文件，请稍候…"
 !insertmacro MUI_PAGE_INSTFILES
@@ -41,6 +42,14 @@ Function .onInit
 !ifdef UIROOT
   ; 同版本的界面更新单独解包，保留原有安装。
   StrCpy $INSTDIR "${ROOTDIR}\desktop-${UIHASH}"
+  ; 优先复用本机缓存，系统盘放不下时改在程序旁解包。
+  ${IfNot} ${FileExists} "$INSTDIR\.ok"
+    ${GetRoot} "$LOCALAPPDATA" $0
+    ${DriveSpace} "$0" "/D=F /S=M" $1
+    ${If} $1 < 1250
+      StrCpy $INSTDIR "$EXEDIR\.baoyan-${UIHASH}"
+    ${EndIf}
+  ${EndIf}
 !else
   StrCpy $INSTDIR "${ROOTDIR}\app-${APPVERSION}"
 !endif
@@ -54,17 +63,22 @@ FunctionEnd
 Section
   SetOutPath "$INSTDIR"
 !ifdef UIROOT
-  File /r /x static /x __pycache__ "${PAYLOAD}\*"
+  File /r /x static /x ai_api.json /x __pycache__ "${PAYLOAD}\*"
   SetOutPath "$INSTDIR\resources\static"
   File /r "${UIROOT}\*"
-!ifdef AI_CONFIG
-  ; 使用本次构建的服务代码和私有配置。仅打包学生端文件。
+  ; 随包只交付代码和手册，密钥由运行机器或服务端管理。
   SetOutPath "$INSTDIR\resources\backend\app\byq\services"
   File "..\..\backend\byq\services\agent.py"
   File "..\..\backend\byq\services\llm.py"
-  SetOutPath "$INSTDIR\resources\backend\app\byq\data"
-  File /oname=ai_api.json "${AI_CONFIG}"
-!endif
+  File "..\..\backend\byq\services\notices.py"
+  File "..\..\backend\byq\services\scraper.py"
+  SetOutPath "$INSTDIR\resources\backend\app\byq\api"
+  File "..\..\backend\byq\api\notices_api.py"
+  File "..\..\backend\byq\api\ai_api.py"
+  SetOutPath "$INSTDIR\resources\backend\app\byq"
+  File "..\..\backend\byq\app.py"
+  SetOutPath "$INSTDIR\resources\manual"
+  File "..\..\resources\manual\manual.json"
   SetOutPath "$INSTDIR"
 !else
   File /r "${PAYLOAD}/*"
