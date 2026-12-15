@@ -604,11 +604,11 @@ function RecCard({ rec, onCreate }: { rec: Recommendation; onCreate: () => void 
       )}
       {rec.match_reasons.length > 0 && (
         <>
-          <div className="section-title" style={{ margin: '10px 0 2px' }}>匹配理由（AI 判断）</div>
+          <div className="section-title" style={{ margin: '10px 0 2px' }}>定位依据与院系参考</div>
           {rec.match_reasons.map((m, i) => (
             <div className="cond" key={i}>
               <span className="mark" style={{ color: 'var(--accent)' }}>◆</span>
-              <div>{m.text}</div>
+              <div>{m.kind} · {m.text}</div>
             </div>
           ))}
         </>
