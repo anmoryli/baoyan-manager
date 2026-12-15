@@ -289,10 +289,15 @@ export default function AiAdvisor() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [toolsVer, connected, live.runId, live.status, live.tools],
   )
+  // 每轮只自动打开一次。手动收起后，后续事件只更新数据。
+  const openedRun = useRef('')
   useEffect(() => {
-    if (live.runId && panel?.key === 'ai-tools') open('工具活动', toolNode, 'ai-tools')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toolNode, panel?.key, open])
+    if (!live.runId) return
+    const firstOpen = live.status === 'running' && openedRun.current !== live.runId
+    if (firstOpen) openedRun.current = live.runId
+    if (firstOpen || panel?.key === 'ai-tools') open('工具活动', toolNode, 'ai-tools')
+  }, [live.runId, live.status, toolNode, panel?.key, open])
+  useEffect(() => () => close(), [close])
 
   const running = live.status === 'running'
   const createApp = async (rec: Recommendation) => {
@@ -381,30 +386,6 @@ export default function AiAdvisor() {
             ) : (
               <div className="chat">
                 <div className="bubble user">{live.question}</div>
-                {live.phase && running && !live.answer && (
-                  <div className="small muted row" style={{ gap: 8 }}>
-                    <Loader2 size={14} className="spin" /> {live.phase}
-                  </div>
-                )}
-                {/* 步骤跟着本轮回答展示，历史记录复用同一组事件。 */}
-                {live.tools.length > 0 && (
-                  <details key={live.runId} className="card activity" open={running}>
-                    <summary>工具活动 · 完成 {live.tools.filter(t => t.status === 'done').length} / {live.tools.length}
-                      {live.tools.some(t => t.status === 'error') && ' · 有步骤失败'}
-                      {live.tools.some(t => t.status === 'cancelled') && ' · 已停止'}
-                    </summary>
-                    {live.tools.map(t => (
-                      <div className="activity-step" key={t.tool_call_id}>
-                        <span>{({running:'进行中', done:'完成', error:'失败', cancelled:'已停止'})[t.status]}</span>
-                        <div className="grow"><b>{t.title.replace(/^正在/, '')}</b>
-                          <div className="small muted">{t.progress || t.error || t.summary}</div>
-                          {t.sources?.map((src,i) => <button key={i} className="btn-link" onClick={() => openExternal(src.url)}>{src.title || '查看来源'} ↗</button>)}
-                        </div>
-                        {t.elapsed_ms != null && <small>{fmtDuration(t.elapsed_ms)}</small>}
-                      </div>
-                    ))}
-                  </details>
-                )}
                 {(live.answer || running) && <div className={cx('bubble ai', running && 'streaming')}>{live.answer ? renderAnswer(live.answer) : running ? <span className="dim">正在思考…</span> : null}</div>}
                 {live.error && (
                   <Callout tone="err" icon={<XCircle size={16} />}>
@@ -455,7 +436,6 @@ export default function AiAdvisor() {
           </div>
         </div>
       </div>
-      <button style={{ display: 'none' }} onClick={close} aria-hidden />
     </div>
   )
 }
@@ -523,6 +503,9 @@ function ToolPanel({ live, connected, onStop, onRetry, onReconnect, onToggle }: 
           </button>
         )}
       </div>
+      {running && live.phase && <div className="row small muted" style={{ marginBottom: 10 }}>
+        <Loader2 size={14} className="spin" /> {live.phase}
+      </div>}
       {live.tools.length === 0 ? (
         <div className="small dim">工具开始执行时会立即出现在这里。</div>
       ) : (
