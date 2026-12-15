@@ -105,7 +105,7 @@ function renderAnswer(text: string): React.ReactNode {
 
 export default function AiAdvisor() {
   const { ai, refreshAi, refreshHome } = useApp()
-  const { open, close } = usePanel()
+  const { open, close, panel } = usePanel()
   const toast = useToast()
   const nav = useNavigate()
   const [live, setLive] = useState<Live>(EMPTY)
@@ -121,22 +121,28 @@ export default function AiAdvisor() {
   const chatRef = useRef<HTMLDivElement>(null)
   const [chatPinned, setChatPinned] = useState(true)
 
+  const [historyPage, setHistoryPage] = useState(1)
+  const [historyCount, setHistoryCount] = useState(0)
   const loadHistory = useCallback(async () => {
     try {
-      const r = await api('/api/ai/runs?limit=30')
+      const r = await api('/api/ai/runs', { query: { limit: 20, page: historyPage } })
       setHistory(r.items)
+      setHistoryCount(r.total ?? r.items.length)
     } catch (e: any) {
       toast.push(e.message, 'err')
     }
-  }, [])
+  }, [historyPage])
+  useEffect(() => { loadHistory() }, [loadHistory])
 
   useEffect(() => {
     const initial = selection.current
-    loadHistory()
+    refreshAi()
+    const timer = window.setInterval(refreshAi, 30000)
     api('/api/ai/status').then((r) => {
       if (r.active_run_id && selection.current === initial) openRun(r.active_run_id)
     }).catch(e => toast.push(e.message, 'err'))
     return () => {
+      window.clearInterval(timer)
       selection.current++
       unsub.current?.()
     }
@@ -160,7 +166,8 @@ export default function AiAdvisor() {
           unsub.current?.()
           unsub.current = null
           setConnected(false)
-          loadHistory()
+          setHistoryPage(1)
+          if (historyPage === 1) loadHistory()
         }
       },
       onError: () => {
@@ -213,12 +220,6 @@ export default function AiAdvisor() {
     } catch (e: any) {
       toast.push(e.message, 'err')
     }
-  }
-  const disconnect = () => {
-    unsub.current?.()
-    unsub.current = null
-    setConnected(false)
-    toast.push('已断开事件流。任务仍在后台运行，重新连接后从断点继续。')
   }
   const reconnect = () => {
     if (!live.runId) return
@@ -281,18 +282,17 @@ export default function AiAdvisor() {
         connected={connected}
         onStop={stop}
         onRetry={retry}
-        onDisconnect={disconnect}
         onReconnect={reconnect}
         onToggle={(id) => setLive((s) => ({ ...s, tools: s.tools.map((t) => (t.tool_call_id === id ? { ...t, expanded: !t.expanded } : t)) }))}
       />
     ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [toolsVer, connected, live.runId],
+    [toolsVer, connected, live.runId, live.status, live.tools],
   )
   useEffect(() => {
-    if (live.runId) open('工具活动', toolNode, 'ai-tools')
+    if (live.runId && panel?.key === 'ai-tools') open('工具活动', toolNode, 'ai-tools')
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toolNode])
+  }, [toolNode, panel?.key, open])
 
   const running = live.status === 'running'
   const createApp = async (rec: Recommendation) => {
@@ -333,8 +333,8 @@ export default function AiAdvisor() {
 
       {!ai.configured && (
         <div style={{ marginBottom: 14 }}>
-          <Callout tone="warn" icon={<Settings size={16} />} action={<button className="btn sm" onClick={() => nav('/about')}>去设置</button>}>
-            尚未配置 AI 接口，定位和问答暂不可用；其他功能不受影响。
+          <Callout tone="warn" icon={<Settings size={16} />}>
+            AI 服务暂不可用，请稍后重试。
           </Callout>
         </div>
       )}
@@ -342,6 +342,11 @@ export default function AiAdvisor() {
       <div className="advisor-body">
         <div className="advisor-history">
           <div className="section-title" style={{ marginTop: 0 }}>历史记录</div>
+          {historyCount > 20 && <div className="row wrap">
+            <button className="btn sm" disabled={historyPage === 1} onClick={() => setHistoryPage(historyPage - 1)}>上一页</button>
+            {historyPage}/{Math.ceil(historyCount / 20)}
+            <button className="btn sm" disabled={historyPage * 20 >= historyCount} onClick={() => setHistoryPage(historyPage + 1)}>下一页</button>
+          </div>}
           {history.length === 0 ? (
             <div className="small dim">还没有记录</div>
           ) : (
@@ -381,15 +386,24 @@ export default function AiAdvisor() {
                     <Loader2 size={14} className="spin" /> {live.phase}
                   </div>
                 )}
+                {/* 步骤跟着本轮回答展示，历史记录复用同一组事件。 */}
                 {live.tools.length > 0 && (
-                  <div className="row wrap" style={{ gap: 6 }}>
-                    {live.tools.map((t) => (
-                      <span key={t.tool_call_id} className={cx('tag', t.status === 'running' ? 'accent' : t.status === 'done' ? '' : t.status === 'error' ? 'err' : 'warn')} title={t.summary || t.progress || t.error}>
-                        {t.status === 'running' ? <span className="dot run" /> : null} {t.title.replace(/^正在/, '')}
-                        {t.elapsed_ms !== undefined ? ` · ${fmtDuration(t.elapsed_ms)}` : ''}
-                      </span>
+                  <details key={live.runId} className="card activity" open={running}>
+                    <summary>工具活动 · 完成 {live.tools.filter(t => t.status === 'done').length} / {live.tools.length}
+                      {live.tools.some(t => t.status === 'error') && ' · 有步骤失败'}
+                      {live.tools.some(t => t.status === 'cancelled') && ' · 已停止'}
+                    </summary>
+                    {live.tools.map(t => (
+                      <div className="activity-step" key={t.tool_call_id}>
+                        <span>{({running:'进行中', done:'完成', error:'失败', cancelled:'已停止'})[t.status]}</span>
+                        <div className="grow"><b>{t.title.replace(/^正在/, '')}</b>
+                          <div className="small muted">{t.progress || t.error || t.summary}</div>
+                          {t.sources?.map((src,i) => <button key={i} className="btn-link" onClick={() => openExternal(src.url)}>{src.title || '查看来源'} ↗</button>)}
+                        </div>
+                        {t.elapsed_ms != null && <small>{fmtDuration(t.elapsed_ms)}</small>}
+                      </div>
                     ))}
-                  </div>
+                  </details>
                 )}
                 {(live.answer || running) && <div className={cx('bubble ai', running && 'streaming')}>{live.answer ? renderAnswer(live.answer) : running ? <span className="dim">正在思考…</span> : null}</div>}
                 {live.error && (
@@ -448,7 +462,7 @@ export default function AiAdvisor() {
 
 // ---------------------------------------------------------------- 工具活动面板
 
-function ToolPanel({ live, connected, onStop, onRetry, onDisconnect, onReconnect, onToggle }: { live: Live; connected: boolean; onStop: () => void; onRetry: () => void; onDisconnect: () => void; onReconnect: () => void; onToggle: (id: string) => void }) {
+function ToolPanel({ live, connected, onStop, onRetry, onReconnect, onToggle }: { live: Live; connected: boolean; onStop: () => void; onRetry: () => void; onReconnect: () => void; onToggle: (id: string) => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [atBottom, setAtBottom] = useState(true)
   const [unread, setUnread] = useState(0)
@@ -494,11 +508,6 @@ function ToolPanel({ live, connected, onStop, onRetry, onDisconnect, onReconnect
           {running ? (connected ? '运行中' : '已断开，任务仍在后台运行') : live.status === 'done' ? '已完成' : live.status === 'cancelled' ? '已停止' : '失败'}
           {live.lastSeq ? ` · 已接收 ${live.lastSeq} 条事件` : ''}
         </span>
-        {running && connected && (
-          <button className="btn sm ghost" onClick={onDisconnect} title="模拟断线：任务继续，重新连接后从断点续传">
-            <Unplug size={13} /> 断开
-          </button>
-        )}
         {!connected && running && (
           <button className="btn sm soft" onClick={onReconnect}>
             重新连接

@@ -441,3 +441,8 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .board { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px }
 .board section { background:var(--bg-sidebar); padding:12px; border-radius:12px; min-width:0 }
 .board button { flex-direction:column; align-items:flex-start; gap:4px; margin-top:10px; border-radius:8px; border:1px solid var(--border) }
+
+.activity summary { cursor:pointer; color:var(--accent-hover); font-weight:700 }
+.activity-step { display:flex; gap:12px; padding:12px 0; border-top:1px solid var(--divider); margin-top:8px; overflow-wrap:anywhere }
+.activity-step > span { color:var(--accent); font-size:13px }
+.activity-step .btn-link { display:block; text-align:left }

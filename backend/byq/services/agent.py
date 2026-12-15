@@ -483,9 +483,9 @@ SYSTEM_PROMPT = """你是「保研全流程管理」的保研定位助手，中�
 5. 与保研无关的问题简要回答即可。"""
 
 
-def build_agent():
-    cfg = llm.load_config()
-    cache_key = f"{cfg['base_url']}|{cfg['model']}|{hash(cfg['api_key'])}"
+def build_agent(snapshot=None):
+    cfg = snapshot or llm.load_config()
+    cache_key = f"{cfg.get('revision')}|{cfg['base_url']}|{cfg['model']}|{hash(cfg['api_key'])}"
     if _agent_cache.get("key") == cache_key and "agent" in _agent_cache:
         return _agent_cache["agent"]
     from deepagents import GeneralPurposeSubagentProfile, HarnessProfile, create_deep_agent, register_harness_profile
@@ -498,7 +498,7 @@ def build_agent():
             excluded_tools=frozenset({"ls", "read_file", "write_file", "edit_file", "glob", "grep", "execute", "task"}),
         ),
     )
-    model = llm.chat_model()
+    model = llm.chat_model(snapshot=cfg)
     agent = create_deep_agent(model=model, tools=list(tools().values()), system_prompt=SYSTEM_PROMPT)
     _agent_cache.clear()
     _agent_cache["key"] = cache_key
@@ -734,9 +734,9 @@ def _notice_filters(raw: str, question: str) -> dict[str, str]:
             and not any(c in value for c in "%_")}
 
 
-def _hunyuan_answer(r: Run, question: str, seed: list[Any]) -> None:
+def _hunyuan_answer(r: Run, question: str, seed: list[Any], cfg: dict) -> None:
     """混元翻译模型只接收普通消息。工具在本机执行，查询结果作为回答的参考资料。"""
-    model = llm.chat_model(max_tokens=1024)
+    model = llm.chat_model(snapshot=cfg, max_tokens=1024)
     context = [f"{m.name}：{m.content}" for m in seed if m.type == "tool"]
     if r.kind == "问答":
         material = next((name for name in ("个人陈述", "成绩单", "排名证明", "推荐信", "简历")
@@ -791,10 +791,10 @@ def _run(r: Run) -> None:
             seed = preflight_chat(r)
             question = r.question
         r.check_cancel()
-        if cfg["model"] == "tencent/Hunyuan-MT-7B":
-            _hunyuan_answer(r, question, seed)
+        if cfg.get("mode") == "json_local" or cfg["model"] == "tencent/Hunyuan-MT-7B":
+            _hunyuan_answer(r, question, seed, cfg)
         else:
-            agent = build_agent()
+            agent = build_agent(cfg)
             handler = EventHandler(r)
             messages = [HumanMessage(content=question), *seed]
             r.emit("phase", {"phase": "answer", "label": "正在生成回答"})
@@ -890,8 +890,8 @@ def run_detail(run_id: str, after: int = 0) -> dict:
     return {"run": run, "events": events, "recommendations": recs}
 
 
-def history(limit: int = 30) -> list[dict]:
-    rows = db.q("SELECT * FROM ai_runs ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,))
+def history(limit: int = 30, offset: int = 0) -> list[dict]:
+    rows = db.q("SELECT * FROM ai_runs ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?", (limit, offset))
     for r in rows:
         r["recommendation_count"] = db.q1("SELECT COUNT(*) AS n FROM ai_recommendations WHERE run_id=?", (r["id"],))["n"]
     return rows

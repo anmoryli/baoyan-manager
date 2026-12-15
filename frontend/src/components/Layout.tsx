@@ -49,7 +49,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
               {n.to === '/schedule' && missed > 0 && <span className="badge">{missed}</span>}
             </NavLink>
           ))}
-          <div className="nav-section">帮助与数据</div>
+          <div className="nav-section">帮助</div>
           {NAV2.map((n) => (
             <NavLink key={n.to} to={n.to} className={({ isActive }) => cx('nav-item', isActive && 'active')}>
               <n.icon size={17} />

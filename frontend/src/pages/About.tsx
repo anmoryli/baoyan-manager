@@ -35,7 +35,6 @@ const CLOSE_OPTIONS: { key: CloseMode; label: string }[] = [
 
 export default function About() {
   const nav = useNavigate()
-  const { ai, refreshAi } = useApp()
   const { push: notify } = useToast()
   const [info, setInfo] = useState<SystemInfo | null>(null)
   const [loading, setLoading] = useState(true)
@@ -44,9 +43,6 @@ export default function About() {
   const [glossaryLoading, setGlossaryLoading] = useState(true)
   const [q, setQ] = useState('')
 
-  const [aiForm, setAiForm] = useState({ base_url: '', api_key: '', model: '' })
-  const [aiReady, setAiReady] = useState(false)
-  const [savingAi, setSavingAi] = useState(false)
 
   const [closeMode, setCloseMode] = useState<CloseMode | null>(null)
   const [traySupported, setTraySupported] = useState(true)
@@ -71,14 +67,6 @@ export default function About() {
       .finally(() => setGlossaryLoading(false))
   }, [loadInfo])
 
-  // AI 配置表单只在首次读到状态时填充，避免轮询覆盖用户输入
-  useEffect(() => {
-    if (aiReady) return
-    if (!ai) return
-    setAiForm((f) => ({ ...f, base_url: ai.base_url || '', model: ai.model || '' }))
-    setAiReady(true)
-  }, [ai, aiReady])
-
   useEffect(() => {
     let cancelled = false
     appInfo().then((i) => {
@@ -91,22 +79,6 @@ export default function About() {
       cancelled = true
     }
   }, [])
-
-  const saveAi = async () => {
-    setSavingAi(true)
-    try {
-      const body: Record<string, string> = { base_url: aiForm.base_url.trim(), model: aiForm.model.trim() }
-      if (aiForm.api_key.trim()) body.api_key = aiForm.api_key.trim()
-      await api('/api/ai/config', { method: 'PUT', body })
-      setAiForm((f) => ({ ...f, api_key: '' }))
-      await refreshAi()
-      notify('AI 接口设置已保存', 'ok')
-    } catch (e: any) {
-      notify(e?.message || '保存失败', 'err')
-    } finally {
-      setSavingAi(false)
-    }
-  }
 
   const changeClose = async (mode: CloseMode) => {
     setCloseMode(mode)
@@ -125,15 +97,13 @@ export default function About() {
     return glossary.filter((g) => `${g.term} ${g.short} ${g.detail}`.toLowerCase().includes(key))
   }, [glossary, q])
 
-  const build = info?.build || {}
-  const hasBuild = !!(build.exe_sha256 || build.built_at || build.exe_size || build.tested_env)
 
   return (
     <div className="main-inner">
       <div className="page-head">
         <div className="grow">
           <h1>关于与帮助</h1>
-          <div className="page-desc">版本信息、AI 接口、已知限制和术语解释都在这里。</div>
+          <div className="page-desc">查看版本、常用术语和窗口关闭方式。</div>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={loadInfo}>
@@ -158,24 +128,7 @@ export default function About() {
             <dd>{info.name}</dd>
             <dt>版本</dt>
             <dd>
-              {info.version} <span className="dim">· 接口版本 {info.api_version}</span>
-            </dd>
-            <dt>构建信息</dt>
-            <dd>
-              {hasBuild ? (
-                <div className="stack" style={{ gap: 2 }}>
-                  {build.built_at && <div>构建时间：{build.built_at}</div>}
-                  {build.exe_size !== undefined && <div>包体大小：约 {Math.floor(build.exe_size / 1048576)} MB（单文件 EXE）</div>}
-                  {build.exe_sha256 && (
-                    <div className="small mono dim" style={{ wordBreak: 'break-all' }}>
-                      SHA-256：{build.exe_sha256}
-                    </div>
-                  )}
-                  {build.tested_env && <div>测试环境：{build.tested_env}</div>}
-                </div>
-              ) : (
-                <span className="dim">开发模式下不提供构建信息</span>
-              )}
+              {info.version}
             </dd>
             <dt>数据目录</dt>
             <dd className="mono small" style={{ wordBreak: 'break-all' }}>
@@ -185,58 +138,8 @@ export default function About() {
             <dd>{fmtSize(info.db_size)}</dd>
             <dt>材料占用</dt>
             <dd>{fmtSize(info.materials_size)}</dd>
-            <dt>运行平台</dt>
-            <dd>
-              {info.platform}
-              {info.machine ? ` · ${info.machine}` : ''}
-            </dd>
-            <dt>Python 版本</dt>
-            <dd>{info.python}</dd>
           </div>
         )}
-      </div>
-
-      <div className="card">
-        <div className="card-title">
-          <Cpu size={15} />
-          <span className="grow">AI 接口</span>
-          {ai.configured ? <Tag tone="ok">已配置</Tag> : <Tag tone="warn">未配置</Tag>}
-        </div>
-        <p className="small muted" style={{ marginTop: -4 }}>
-          未配置时 AI 定位不可用，其余功能不受影响。
-        </p>
-        <div className="kv" style={{ marginBottom: 14 }}>
-          <dt>接口地址</dt>
-          <dd className="mono small" style={{ wordBreak: 'break-all' }}>
-            {ai.base_url || <span className="dim">未填写</span>}
-          </dd>
-          <dt>模型</dt>
-          <dd>{ai.model || <span className="dim">未填写</span>}</dd>
-          <dt>密钥</dt>
-          <dd>{ai.api_key_set ? `已保存（${ai.api_key_hint || '已填写'}）` : <span className="dim">未填写</span>}</dd>
-        </div>
-        <div className="form-grid">
-          <Field label="接口地址" hint="OpenAI 兼容的 /v1/chat/completions 基础地址，例如 https://api.example.com/v1">
-            <input className="input" value={aiForm.base_url} placeholder="https://" onChange={(e) => setAiForm({ ...aiForm, base_url: e.target.value })} />
-          </Field>
-          <Field label="模型名">
-            <input className="input" value={aiForm.model} placeholder="例如 gpt-4o-mini" onChange={(e) => setAiForm({ ...aiForm, model: e.target.value })} />
-          </Field>
-          <Field label="密钥" hint={ai.api_key_set ? '已保存密钥，留空表示不修改。' : '密钥只保存在本机。'}>
-            <input
-              className="input"
-              type="password"
-              value={aiForm.api_key}
-              placeholder={ai.api_key_set ? '已保存' : 'sk-…'}
-              onChange={(e) => setAiForm({ ...aiForm, api_key: e.target.value })}
-            />
-          </Field>
-        </div>
-        <div className="row" style={{ marginTop: 14 }}>
-          <button className="btn primary" onClick={saveAi} disabled={savingAi}>
-            <KeyRound size={14} /> {savingAi ? '保存中…' : '保存 AI 接口设置'}
-          </button>
-        </div>
       </div>
 
       <div className="card">

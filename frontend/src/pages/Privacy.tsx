@@ -23,7 +23,7 @@ type Overview = {
 
 type Backup = { path: string; file_name: string; size: number; mtime: number }
 
-type ConfigForm = { server_url: string; enroll_key: string; ca_cert_path: string; allow_insecure: boolean }
+
 
 const PROFILE_LABELS: Record<string, string> = {
   major: '专业',
@@ -81,8 +81,8 @@ export default function Privacy() {
   const [data, setData] = useState<Overview | null>(null)
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState('')
-  const [cfg, setCfg] = useState<ConfigForm>({ server_url: '', enroll_key: '', ca_cert_path: '', allow_insecure: false })
-  const cfgReady = useRef(false)
+
+
   const [notes, setNotes] = useState<{ profile: string; ai_chat: string }>({ profile: '', ai_chat: '' })
   const [busy, setBusy] = useState<string | null>(null)
 
@@ -98,10 +98,6 @@ export default function Privacy() {
       const r = await api<Overview>('/api/privacy/overview')
       setData(r)
       setFailed('')
-      if (!cfgReady.current) {
-        cfgReady.current = true
-        setCfg({ server_url: r.config?.server_url || '', enroll_key: '', ca_cert_path: r.config?.ca_cert_path || '', allow_insecure: !!r.config?.allow_insecure })
-      }
     } catch (e: any) {
       setFailed(e?.message || '读取隐私设置失败')
     } finally {
@@ -146,40 +142,6 @@ export default function Privacy() {
   }
 
   // ---------------------------------------------------------------- 同步
-
-  const saveConfig = async () => {
-    setBusy('config')
-    try {
-      const body: Record<string, any> = {
-        server_url: cfg.server_url.trim(),
-        ca_cert_path: cfg.ca_cert_path.trim(),
-        allow_insecure: cfg.allow_insecure,
-      }
-      if (cfg.enroll_key.trim()) body.enroll_key = cfg.enroll_key.trim()
-      const r = await api<{ config: Overview['config'] }>('/api/privacy/config', { method: 'PUT', body })
-      setCfg((c) => ({ ...c, server_url: r.config?.server_url || '', enroll_key: '', ca_cert_path: r.config?.ca_cert_path || '', allow_insecure: !!r.config?.allow_insecure }))
-      await load()
-      notify('同步设置已保存', 'ok')
-    } catch (e: any) {
-      notify(e?.message || '保存失败', 'err')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  const syncNow = async () => {
-    setBusy('sync')
-    try {
-      const r = await api<{ sent?: number; message?: string }>('/api/privacy/sync-now', { method: 'POST' })
-      await load()
-      notify(r.sent ? `同步完成，已发送 ${r.sent} 条记录` : r.message || '没有待同步的内容', 'ok')
-    } catch (e: any) {
-      await load().catch(() => {})
-      notify(e?.message || '同步失败', 'err')
-    } finally {
-      setBusy(null)
-    }
-  }
 
   const clearQueue = async () => {
     setConfirmClear(false)
@@ -351,7 +313,7 @@ export default function Privacy() {
         {data.pending_count === 0 && !consentsOn ? (
           <Callout tone="plain">两个授权都处于关闭状态，没有任何待传内容，程序不会上传任何数据。</Callout>
         ) : data.pending_count === 0 ? (
-          <Callout tone="plain">目前没有待传记录。点“立即同步”会按当前授权重新整理一次待传内容。</Callout>
+          <Callout tone="plain">目前没有待传记录。</Callout>
         ) : null}
 
         <div className="kv" style={{ marginTop: 12 }}>
@@ -425,8 +387,6 @@ export default function Privacy() {
           </div>
         )}
 
-        <div className="section-title">将要发送的 JSON</div>
-        <div className="json-preview">{JSON.stringify(data.pending, null, 2)}</div>
       </div>
 
       {/* ---- 白名单 ---- */}
@@ -511,51 +471,9 @@ export default function Privacy() {
         )}
       </div>
 
-      {/* ---- 同步设置 ---- */}
-      <div className="section-title">同步设置</div>
+      <div className="section-title">同步状态</div>
       <div className="card">
-        <div className="card-title">
-          <Server size={15} />
-          <span className="grow">运营后台</span>
-          {data.config.enrolled ? <Tag tone="ok">已接入</Tag> : <Tag>未接入</Tag>}
-        </div>
-        {!data.config.server_url && (
-          <div style={{ marginBottom: 12 }}>
-            <Callout tone="info">尚未填写运营后台地址：同步处于关闭状态，所有数据只保存在本机，不会向任何服务器发送。</Callout>
-          </div>
-        )}
-        <div className="form-grid">
-          <Field label="运营后台地址" hint="必须是 HTTPS 地址（仅本机调试可填 http://127.0.0.1）。更换地址后需要重新接入。">
-            <input className="input" value={cfg.server_url} placeholder="https://" onChange={(e) => setCfg({ ...cfg, server_url: e.target.value })} />
-          </Field>
-          <Field label="接入密钥" hint={data.config.enroll_key_set ? '已保存接入密钥，留空表示不修改。' : '由运营方提供，用于首次接入。'}>
-            <input
-              className="input"
-              type="password"
-              value={cfg.enroll_key}
-              placeholder={data.config.enroll_key_set ? '已保存' : '接入密钥'}
-              onChange={(e) => setCfg({ ...cfg, enroll_key: e.target.value })}
-            />
-          </Field>
-          <Field label="CA 证书路径（可选）" hint="后台使用自签名证书时，填写证书文件的完整路径。">
-            <input className="input" value={cfg.ca_cert_path} placeholder="例如 D:\certs\ops-ca.pem" onChange={(e) => setCfg({ ...cfg, ca_cert_path: e.target.value })} />
-          </Field>
-          <Field label="证书校验">
-            <label className="checkbox">
-              <input type="checkbox" checked={cfg.allow_insecure} onChange={(e) => setCfg({ ...cfg, allow_insecure: e.target.checked })} />
-              允许跳过证书校验（仅本机调试）
-            </label>
-          </Field>
-        </div>
-
-        <div className="row wrap" style={{ marginTop: 14 }}>
-          <button className="btn primary" onClick={saveConfig} disabled={busy === 'config'}>
-            {busy === 'config' ? '保存中…' : '保存设置'}
-          </button>
-          <span className="grow" />
-          <button className="btn" onClick={syncNow} disabled={busy === 'sync'}>
-            <Send size={14} /> {busy === 'sync' ? '同步中…' : '立即同步'}
-          </button>
+        <div className="row wrap">
           <button className="btn" onClick={() => setConfirmClear(true)} disabled={busy === 'clear'}>
             <Trash2 size={14} /> 清除待发记录
           </button>
@@ -571,8 +489,6 @@ export default function Privacy() {
             {data.config.enrolled ? '已接入' : '未接入'}
             {data.config.user_id ? ` · 用户标识 ${data.config.user_id}` : ''}
           </dd>
-          <dt>本机标识</dt>
-          <dd className="mono">{data.config.client_id}</dd>
           <dt>上次同步</dt>
           <dd>{data.last_sync_at ? `${fmtDateTime(data.last_sync_at)}（${fmtAgo(data.last_sync_at)}）` : '从未同步'}</dd>
           <dt>最近错误</dt>
@@ -584,42 +500,6 @@ export default function Privacy() {
             </>
           )}
         </div>
-      </div>
-
-      {/* ---- 同步记录 ---- */}
-      <div className="section-title">同步记录</div>
-      <div className="card">
-        {(data.logs || []).length === 0 ? (
-          <Empty title="还没有同步记录" desc="每次同步、清除或删除申请都会记在这里。" />
-        ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>时间</th>
-                <th>摘要</th>
-                <th>字段</th>
-                <th>结果</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.logs.map((l) => (
-                <tr key={l.id}>
-                  <td className="nowrap">{fmtDateTime(l.ts)}</td>
-                  <td>
-                    <div>
-                      {l.direction === 'local' ? <Tag>本机</Tag> : <Tag tone="info">上传</Tag>} {l.summary}
-                    </div>
-                    {l.detail && <div className="small muted">{l.detail}</div>}
-                  </td>
-                  <td className="small muted">{fieldsText(l.fields)}</td>
-                  <td>
-                    <Tag tone={l.ok ? 'ok' : 'err'}>{l.ok ? '成功' : '失败'}</Tag>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
       </div>
 
       {/* ---- 本地备份与恢复 ---- */}

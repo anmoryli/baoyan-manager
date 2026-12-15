@@ -40,7 +40,7 @@ def create_run():
     if kind not in ("定位", "问答"):
         raise ValueError("kind 必须是 定位 或 问答")
     if not llm.is_configured():
-        raise ApiError("尚未配置 AI 接口（接口地址、密钥或模型名为空）。请在“设置 → AI 接口”中填写。", 503, "ai_not_configured")
+        raise ApiError("AI 服务暂不可用，请稍后重试。", 503, "ai_not_configured")
     question = (data.get("question") or "").strip()
     if kind == "定位" and not question:
         question = "请根据我的档案和本地通知，给出院校定位建议。"
@@ -55,7 +55,10 @@ def create_run():
 @bp.get("/ai/runs")
 @handle_errors
 def list_runs():
-    return ok({"items": agent.history(int(request.args.get("limit") or 30))})
+    limit = min(100, max(1, request.args.get("limit", 30, type=int)))
+    page = max(1, request.args.get("page", 1, type=int))
+    total = db.q1("SELECT COUNT(*) AS n FROM ai_runs")["n"]
+    return ok({"items": agent.history(limit, (page - 1) * limit), "total": total})
 
 
 @bp.get("/ai/runs/<run_id>")
@@ -71,7 +74,7 @@ def stream(run_id: str):
     if not run:
         return {"ok": False, "error": "运行记录不存在"}, 404
     try:
-        after = int(request.args.get("after") or request.headers.get("Last-Event-ID") or 0)
+        after = max([0] + [int(v) for v in (request.args.get("after"), request.headers.get("Last-Event-ID")) if v and v.isdecimal() and len(v) < 19])
     except Exception:
         after = 0
 

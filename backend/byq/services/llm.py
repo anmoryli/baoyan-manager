@@ -1,11 +1,4 @@
-"""AI 模型接口配置（OpenAI 兼容的 /v1/chat/completions）。
-
-接口地址、密钥和模型名默认留空，由使用者填写，优先级从高到低：
-  1. 环境变量 BYQ_AI_BASE_URL / BYQ_AI_API_KEY / BYQ_AI_MODEL
-  2. 运行时在“设置”页填写（保存在用户数据目录 ai_api.json）
-  3. 随包配置文件 byq/data/ai_api.json（打包前填写）
-未配置时，AI 功能给出明确提示，其余功能不受影响。
-"""
+"""学生端从已绑定的服务获取模型能力，设备令牌留在本机后端。"""
 from __future__ import annotations
 
 import json
@@ -33,7 +26,35 @@ def _read(path: Path) -> dict:
     return {}
 
 
+def _managed(server: str) -> dict:
+    import requests
+    from . import sync
+
+    # 模型代理与现有同步账号共用设备身份，令牌只发送给绑定的 HTTPS 主机。
+    unavailable = {"base_url": "", "model": "", "api_key": "", "timeout": 120}
+    if not server.startswith("https://") or sync.get_config()["server_url"].rstrip("/") != server:
+        return unavailable
+    token = sync._get_token(sync.client_id())
+    if not token:
+        return unavailable
+    try:
+        res = requests.get(server + "/api/v1/ai/config", headers={"Authorization": "Bearer " + token},
+                           timeout=5, allow_redirects=False)
+        if res.status_code != 200:
+            return unavailable
+        data = res.json()
+        if not data.get("enabled") or data.get("mode") not in ("json_local", "native"):
+            return unavailable
+        return {"base_url": server + "/api/v1/ai", "model": data["model"], "api_key": token,
+                "timeout": 120, "revision": int(data["revision"]), "mode": data["mode"]}
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return unavailable
+
+
 def load_config() -> dict:
+    server = os.environ.get("BYQ_AI_SERVER", "").rstrip("/")
+    if server:
+        return _managed(server)
     cfg = {"base_url": "", "api_key": "", "model": "", "timeout": 120}
     bundled = _read(BUNDLED_CONFIG)
     cfg.update({k: v for k, v in bundled.items() if k in cfg})
@@ -47,6 +68,10 @@ def load_config() -> dict:
     # 用户切换到其他服务时，随包密钥只能发给原来的接口。
     if cfg["api_key"] and cfg["api_key"] == bundled.get("api_key") and cfg["base_url"] != bundled.get("base_url", "").rstrip("/"):
         cfg["api_key"] = ""
+    if not cfg["api_key"] and not cfg["base_url"] and os.name == "nt" and (config.DATA_DIR / "local-model.enabled").exists():
+        import keyring
+        cfg.update(base_url="https://api.siliconflow.cn/v1", model="tencent/Hunyuan-MT-7B",
+                   api_key=keyring.get_password(config.KEYRING_SERVICE, "local-model") or "")
     return cfg
 
 
@@ -73,20 +98,20 @@ def status() -> dict:
         "model": c["model"],
         "api_key_set": bool(c["api_key"]),
         "api_key_hint": (c["api_key"][:3] + "…" + c["api_key"][-3:]) if len(c["api_key"]) >= 8 else ("已填写" if c["api_key"] else ""),
-        "reason": "" if is_configured(c) else "尚未配置 AI 接口：请填写接口地址、密钥和模型名",
+        "reason": "" if is_configured(c) else "AI 服务暂不可用",
     }
 
 
 def ensure_ready() -> dict:
     c = load_config()
     if not is_configured(c):
-        raise NotConfigured("尚未配置 AI 接口（接口地址、密钥或模型名为空）。请在“设置 → AI 接口”中填写。")
+        raise NotConfigured("AI 服务暂不可用，请稍后重试。")
     return c
 
 
-def chat_model(**overrides: Any):
+def chat_model(*, snapshot=None, **overrides: Any):
     """返回绑定到远程接口的 LangChain 聊天模型。"""
-    c = ensure_ready()
+    c = snapshot or ensure_ready()
     from langchain_openai import ChatOpenAI
 
     params: dict[str, Any] = {
@@ -97,5 +122,14 @@ def chat_model(**overrides: Any):
         "timeout": float(c.get("timeout") or 120),
         "max_retries": 1,
     }
+    if "revision" in c:
+        import uuid
+        import httpx
+        # 每次模型调用独立生成请求号，避免提取参数和最终回答混用。
+        def identify(request):
+            request.headers["Idempotency-Key"] = str(uuid.uuid4())
+        params.update(default_headers={"X-Config-Revision": str(c["revision"])},
+                      http_client=httpx.Client(follow_redirects=False, event_hooks={"request": [identify]}),
+                      max_retries=0)
     params.update(overrides)
     return ChatOpenAI(**params)
