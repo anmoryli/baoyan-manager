@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% from "_pagination.html" import pagination %}
+{% block title %}通知采集{% endblock %}
+{% block content %}
+<div class="section-head">
+  <h1>通知采集</h1>
+  {% if updated_at %}<span class="muted">最近更新 {{ updated_at | beijing }}</span>{% endif %}
+</div>
+{% if message %}
+  <p class="panel">{{ message }}</p>
+{% else %}
+<div class="cards">
+  {% for value, label in states.items() %}
+    <a class="card" href="{{ url_for('admin.notices', status=value) }}">
+      <div class="card-label">{{ label }}</div>
+      <div class="card-value {{ 'text-ok' if value == 'ok' else 'text-error' if value == 'missing' else '' }}">{{ counts[value] }}</div>
+    </a>
+  {% endfor %}
+</div>
+{% if errors %}
+<details class="panel panel-danger">
+  <summary class="text-error">采集失败的入口 · {{ errors | length }} 个</summary>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>来源</th><th>最近检查</th><th>失败原因</th></tr></thead>
+      <tbody>
+        {% for source in errors %}
+        <tr><td>{{ source.name }}</td><td>{{ source.last_checked_at | beijing }}</td><td class="notice-error">{{ source.last_error }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</details>
+{% endif %}
+<section class="panel">
+  <h2>学校覆盖情况</h2>
+  <p class="muted">官网按最近一次检查结果统计。仅有间接来源的学校可查到研招网或聚合站通知。未覆盖的学校缺少官网入口和间接来源。</p>
+  <form method="get" action="{{ url_for('admin.notices') }}" class="filters">
+    <input type="search" name="q" value="{{ filters.q }}" maxlength="100" aria-label="学校、省份或代码" placeholder="学校、省份或代码">
+    <select name="status" aria-label="覆盖状态">
+      {% for value, label in states.items() %}
+        <option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+    <button type="submit" class="btn">筛选</button>
+    <a href="{{ url_for('admin.notices') }}" class="btn btn-plain">重置</a>
+  </form>
+  {% if schools %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>学校</th><th>省份</th><th>层次</th><th>覆盖状态</th>
+        <th class="num">正常入口 / 总数</th><th class="num">官网通知</th><th class="num">研招网通知</th><th class="num">聚合站通知</th>
+      </tr></thead>
+      <tbody>
+        {% for row in schools %}
+        <tr>
+          <td>{{ row.school }}<br><small class="muted mono">{{ row.code }}</small></td>
+          <td>{{ row.region }}</td><td>{{ row.level }}</td>
+          <td><span class="badge {{ 'badge-ok' if row.state == 'ok' else 'badge-danger' if row.state == 'missing' else 'badge-muted' }}">{{ states[row.state] }}</span></td>
+          <td class="num">{{ row.ok }} / {{ row.direct }}</td>
+          <td class="num">{{ row.official }}</td><td class="num">{{ row.national }}</td><td class="num">{{ row.aggregated }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {{ pagination('admin.notices', page, total_pages, total, filters) }}
+  {% else %}
+    <p class="empty">没有符合条件的学校。</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

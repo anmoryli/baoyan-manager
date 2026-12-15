@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import secrets
+from collections import Counter
+from pathlib import Path
 
 from flask import (
     Blueprint,
@@ -168,6 +170,56 @@ def dashboard():
         result_labels=LOG_RESULT_FILTERS,
         top_schools=queries.top_schools(db),
         status_distribution=queries.status_distribution(db),
+    )
+
+
+NOTICE_STATES = {
+    "all": "全部学校", "ok": "官网全部正常", "partial": "官网部分正常",
+    "pending": "官网待核查", "indirect": "仅有间接来源", "missing": "未覆盖",
+}
+
+
+def _coverage_state(row: dict) -> str:
+    # 入口运行情况和通知数量分开统计，旧公告不会让故障中的官网显示为正常。
+    if row["direct"]:
+        if not row["ok"]:
+            return "pending"
+        return "ok" if row["ok"] == row["direct"] else "partial"
+    return "indirect" if row["national"] or row["aggregated"] else "missing"
+
+
+@bp.get("/notices")
+@login_required
+def notices():
+    path = Path(current_app.config["OPS_DB_PATH"]).parent / "collector" / "coverage.json"
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return render_template("notices.html", message="等待采集服务生成第一份报告。")
+    except (OSError, ValueError):
+        current_app.logger.exception("无法读取学校采集报告")
+        return render_template("notices.html", message="报告读取失败，请检查采集服务日志。"), 503
+
+    q = request.args.get("q", "").strip()[:100]
+    status = _choice_arg("status", NOTICE_STATES)
+    rows = report["schools"]
+    for row in rows:
+        row["state"] = _coverage_state(row)
+    counts = Counter(row["state"] for row in rows)
+    counts["all"] = len(rows)
+    matches = [
+        row for row in rows
+        if (status == "all" or row["state"] == status)
+        and (q in row["school"] or q in row["region"] or q in str(row["code"]))
+    ]
+    total_pages = max(1, (len(matches) + PER_PAGE - 1) // PER_PAGE)
+    page = min(_page_arg(), total_pages)
+    errors = [s for s in report["sources"] if s["last_status"] == "error"]
+    return render_template(
+        "notices.html", updated_at=report["updated_at"], errors=errors, counts=counts,
+        states=NOTICE_STATES, filters={"q": q, "status": status},
+        schools=matches[(page - 1) * PER_PAGE:page * PER_PAGE],
+        total=len(matches), total_pages=total_pages, page=page,
     )
 
 

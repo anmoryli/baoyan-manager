@@ -91,6 +91,9 @@ h2 { font-size: 16px; margin: 0 0 12px; }
 .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 
 .table-wrap { overflow-x: auto; }
+.notice-error { max-width: 560px; overflow-wrap: anywhere; }
+details.panel > summary { cursor: pointer; font-weight: 600; }
+details.panel[open] > summary { margin-bottom: 12px; }
 table { width: 100%; border-collapse: collapse; background: var(--panel); }
 th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
 th { background: #f8f9fb; font-weight: 600; white-space: nowrap; }
