@@ -8,7 +8,7 @@ import { Callout, Confirm, Empty, Field, Loading, Switch, Tag, useToast } from '
 
 type Overview = {
   consents: { profile?: boolean; ai_chat?: boolean }
-  config: { server_url: string; enroll_key_set: boolean; enrolled: boolean; user_id: string; client_id: string; ca_cert_path: string; allow_insecure: boolean }
+  config: { email?: string; server_url: string; enroll_key_set: boolean; enrolled: boolean; user_id: string; client_id: string; ca_cert_path: string; allow_insecure: boolean }
   pending: { profile: Record<string, any> | null; applications: any[]; ai_messages: any[] }
   pending_count: number
   ai_stats: { local_only: number; blocked: number; shared: number }
@@ -73,6 +73,84 @@ function profileValue(v: any): string {
   if (Array.isArray(v)) return v.length ? v.join('、') : '未填写'
   if (v === null || v === undefined || v === '') return '未填写'
   return String(v)
+}
+
+function EmailLogin({ config, reload }: { config: Overview['config']; reload: () => Promise<void> }) {
+  const { push: notify } = useToast()
+  const [server, setServer] = useState(config.server_url || '')
+  const [email, setEmail] = useState(config.email || '')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState<'send' | 'login' | null>(null)
+  const [seconds, setSeconds] = useState(0)
+  const codeField = useRef<HTMLInputElement>(null)
+
+  // 按实际时间计算，窗口最小化后再打开也能显示正确的剩余秒数。
+  const retryAt = useRef(0)
+  const waiting = seconds > 0
+  useEffect(() => {
+    if (!waiting) return
+    const timer = window.setInterval(() => setSeconds(Math.max(0, Math.ceil((retryAt.current - Date.now()) / 1000))), 1000)
+    return () => window.clearInterval(timer)
+  }, [waiting])
+
+  async function submit(action: 'send' | 'login') {
+    if (busy || (action === 'send' && waiting)) return
+    setBusy(action)
+    try {
+      await api('/api/privacy/email/' + action, {
+        method: 'POST', body: { server_url: server.trim(), email: email.trim(), code: action === 'login' ? code : '' },
+      })
+      setCode('')
+      if (action === 'send') {
+        retryAt.current = Date.now() + 60000
+        setSeconds(60)
+        notify('验证码已发送，请查看邮箱', 'ok')
+        codeField.current?.focus()
+      } else {
+        notify('邮箱登录成功', 'ok')
+        await reload()
+      }
+    } catch (e: any) {
+      notify(e.message, 'err')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <form className="card" onSubmit={(event) => { event.preventDefault(); void submit('login') }}>
+      <div className="card-title">
+        <Server size={15} /><span className="grow">邮箱登录</span>
+        {config.email && <Tag tone="ok">本机已绑定邮箱</Tag>}
+      </div>
+      <p className="small muted">首次登录自动注册。本机绑定后只能用同一邮箱登录。在其他设备登录后，原设备会下线。登录会保留下方的同步授权设置。</p>
+      <div className="grid-2">
+        <Field label="服务器地址">
+          <input className="input" aria-label="服务器地址" type="url" required placeholder="https://…" value={server}
+            readOnly={!!busy || !!config.email} onChange={e => { setServer(e.target.value); setCode('') }} />
+        </Field>
+        <Field label="邮箱">
+          <input className="input" aria-label="邮箱" type="email" autoComplete="email" required placeholder="输入接收验证码的邮箱" value={email}
+            readOnly={!!busy || !!config.email} onChange={e => { setEmail(e.target.value); setCode('') }} />
+        </Field>
+      </div>
+      <div className="row wrap" style={{ marginTop: 14 }}>
+        <input ref={codeField} className="input" style={{ flex: '1 1 160px' }} aria-label="邮箱验证码" placeholder="6 位验证码"
+          inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required readOnly={!!busy}
+          value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+        <button type="button" className="btn" disabled={!!busy || waiting} onClick={e => {
+          // 发码时只校验服务器和邮箱，验证码留到登录时校验。
+          const inputs = e.currentTarget.form!.querySelectorAll<HTMLInputElement>('input[type=url],input[type=email]')
+          if (Array.from(inputs).every(input => input.reportValidity())) void submit('send')
+        }}>
+          <Send size={14} />{busy === 'send' ? '发送中…' : waiting ? seconds + ' 秒后重发' : '发送验证码'}
+        </button>
+        <button type="submit" className="btn primary" disabled={!!busy}>
+          {busy === 'login' ? '登录中…' : config.email ? '重新登录' : '登录并绑定本机'}
+        </button>
+      </div>
+    </form>
+  )
 }
 
 export default function Privacy() {
@@ -259,6 +337,8 @@ export default function Privacy() {
           </button>
         </div>
       </div>
+
+      <EmailLogin key={JSON.stringify([data.config.server_url, data.config.email])} config={data.config} reload={load} />
 
       {/* ---- 用途说明 ---- */}
       <div className="card">
