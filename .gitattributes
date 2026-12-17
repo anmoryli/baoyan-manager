@@ -1,0 +1,2 @@
+# 保留公钥原始字节，确保 Windows 检出后仍能核对服务器文件指纹。
+backend/byq/data/device-server.pem -text

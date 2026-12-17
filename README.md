@@ -17,7 +17,7 @@
 
 ## 设备验证与发布
 
-先按[服务端设备绑定开发提示词](docs/服务端设备绑定开发提示词.md)部署服务端接口。核对服务器提供的公钥校验值，将 device-server.pem 放到 backend/byq/data/ 后重新打包。仅联调时可由管理员安装到 C:\ProgramData\BaoyanManager\device-server.pem。缺少公钥或服务端设备接口时，新版仅允许进入登录和设备管理界面。
+桌面端已内置[服务器设备验签公钥](backend/byq/data/device-server.pem)，RSA 3072 位，原始 PEM 文件的 SHA-256 为 `f5404de35f4980f00bd899d4f1573f5d9293cc4c65829d861d8078acaf320774`。服务端更换密钥后，先比对新公钥指纹，再替换该文件、更新本文指纹并重新打包。接口约定见[设备绑定说明](docs/服务端设备绑定开发提示词.md)。仅联调时可由管理员安装到 C:\ProgramData\BaoyanManager\device-server.pem。缺少公钥或服务端设备接口时，新版仅允许进入登录和设备管理界面。
 
 ## 邮箱登录和服务器功能
 
