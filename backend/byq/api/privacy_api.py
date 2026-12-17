@@ -75,6 +75,13 @@ def _unused() -> Any:
     return sync
 
 
+@bp.post("/privacy/activate")
+@handle_errors
+def activate():
+    sync.activate(body())
+    return ok()
+
+
 @bp.post("/privacy/email/send")
 @handle_errors
 def send_email_code():

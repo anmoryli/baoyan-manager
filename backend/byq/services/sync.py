@@ -82,6 +82,11 @@ def get_config() -> dict:
 
 
 def set_config(data: dict) -> dict:
+    with _sync_lock:
+        return _save_config(data)
+
+
+def _save_config(data: dict) -> dict:
     if "server_url" in data:
         url = (data["server_url"] or "").strip().rstrip("/")
         if url and not (url.startswith("https://") or re.match(r"https?://(127\.0\.0\.1|localhost)(:\d+)?$", url)):
@@ -89,8 +94,8 @@ def set_config(data: dict) -> dict:
         if url != (db.get_setting("ops_server_url", "") or ""):
             if db.get_setting("ops_email", ""):
                 raise ValueError("本机已绑定邮箱，请使用原服务器地址")
-            db.set_setting("ops_server_url", url)
             _set_token(client_id(), None)
+            db.set_setting("ops_server_url", url)
             db.set_setting("ops_user_id", "")
     if "enroll_key" in data:
         db.set_setting("ops_enroll_key", (data["enroll_key"] or "").strip())
@@ -105,26 +110,29 @@ def _get_token(cid: str) -> str | None:
     try:
         import keyring
 
-        return keyring.get_password(config.KEYRING_SERVICE, f"ops:{cid}")
+        value = keyring.get_password(config.KEYRING_SERVICE, f"ops:{cid}")
+        if value and value.startswith("v2:"):
+            # 恢复旧备份时服务器可能已变，凭据只供原地址使用。
+            record = json.loads(value[3:])
+            return record["token"] if record["server"] == db.get_setting("ops_server_url") else None
+        return value
     except Exception:
-        return db.get_setting("ops_token_fallback", "") or None
+        return None
 
 
-def _set_token(cid: str, token: str | None) -> None:
+def _set_token(cid: str, token: str | None, server: str = "") -> None:
     try:
         import keyring
 
         if token:
+            if server:
+                token = "v2:" + json.dumps(dict(server=server, token=token))
             keyring.set_password(config.KEYRING_SERVICE, f"ops:{cid}", token)
-        else:
-            try:
-                keyring.delete_password(config.KEYRING_SERVICE, f"ops:{cid}")
-            except Exception:
-                pass
-        db.set_setting("ops_token_fallback", "")
-    except Exception:
-        # 系统凭据存储不可用时退回本机数据库（仍在用户电脑内）
-        db.set_setting("ops_token_fallback", token or "")
+        elif keyring.get_password(config.KEYRING_SERVICE, f"ops:{cid}"):
+            keyring.delete_password(config.KEYRING_SERVICE, f"ops:{cid}")
+    except Exception as exc:
+        raise ValueError("无法保存设备登录状态，请检查系统凭据管理器") from exc
+    db.set_setting("ops_token_fallback", "")
 
 
 # ---------------------------------------------------------------- 脱敏
@@ -359,18 +367,66 @@ def _post(path: str, payload: dict, token: str | None = None) -> tuple[int, dict
     url = cfg["server_url"] + path
     headers = {"Content-Type": "application/json"}
     if token:
+        if token != _get_token(cfg["client_id"]):
+            raise ValueError("登录状态已更新，请重试")
         headers["Authorization"] = f"Bearer {token}"
     verify: Any = True
     if cfg.get("ca_cert_path"):
         verify = cfg["ca_cert_path"]
-    elif cfg.get("allow_insecure"):
-        verify = False
     r = requests.post(url, json=payload, headers=headers, timeout=20, verify=verify, allow_redirects=False)
     try:
         body = r.json()
     except Exception:
         body = {"error": r.text[:200]}
     return r.status_code, body
+
+
+def activate(data: dict) -> None:
+    """先探活，再提交一次性激活码。换服务器时只携带本机标识。"""
+    import requests
+    from urllib.parse import urlsplit
+
+    server = str(data.get("server_url", "https://175.24.205.213")).strip().rstrip("/")
+    address = urlsplit(server)
+    if (address.scheme != "https" or not address.hostname or address.username is not None
+            or address.query or address.fragment or address.path or "\\" in server):
+        raise ValueError("请填写 HTTPS 服务器地址，如 https://175.24.205.213")
+    code = data.get("code")
+    if not isinstance(code, str) or not code.strip():
+        raise ValueError("请输入一次性激活码")
+    with _sync_lock:
+        cfg = get_config()
+        if cfg["email"] and cfg["server_url"] != server:
+            raise ValueError("本机已绑定邮箱，请使用原服务器地址")
+        cid = cfg["client_id"]
+        try:
+            with requests.Session() as session:
+                # 不让本机 netrc 或历史会话给激活请求附加账号信息。
+                session.trust_env = False
+                ping = session.get(server + "/api/v1/ping", verify=True, allow_redirects=False, timeout=8)
+                if ping.status_code != 200:
+                    raise ValueError("服务器探活失败，请核对服务器地址")
+                session.cookies.clear()
+                response = session.post(server + "/api/v2/activate", verify=True, allow_redirects=False,
+                                        timeout=20, json=dict(code=code.strip(), client_id=cid, app_version=config.APP_VERSION))
+        except requests.RequestException as exc:
+            raise ValueError("无法连接激活服务，请检查网络、地址和 HTTPS 证书") from exc
+        if response.status_code != 200:
+            raise ValueError(f"激活失败（{response.status_code}），请核对激活码或联系管理员")
+        try:
+            result = response.json()
+        except ValueError as exc:
+            raise ValueError("激活服务返回格式有误") from exc
+        if (not isinstance(result, dict) or not isinstance(result.get("token"), str)
+                or not re.fullmatch("[a-f0-9]{64}", result["token"]) or not result.get("user_id")):
+            raise ValueError("激活服务返回的设备凭据有误")
+        _set_token(cid, result["token"], server)
+        db.set_setting("ops_server_url", server)
+        db.set_setting("ops_user_id", result["user_id"])
+        db.set_setting("ops_enroll_key", "")
+        db.set_setting("ops_allow_insecure", False)
+        db.set_setting("ops_ca_cert", "")
+        db.set_setting("sync_last_error", "")
 
 
 def email_auth(data: dict, action: str) -> None:
