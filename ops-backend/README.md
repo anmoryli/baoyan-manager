@@ -186,3 +186,13 @@ python3 -c "import secrets; print(secrets.token_hex(32))"        # 会话密钥
   会话 Cookie 为 HttpOnly + SameSite=Lax，HTTPS 下自动加 Secure；登录失败限流（默认 5 次/分钟/IP）。
 - 管理页面响应头：`Cache-Control: no-store`、`X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`。
 - 仅在确实位于可信反向代理之后时设置 `BYQ_OPS_TRUST_PROXY=1`，否则客户端可伪造 `X-Forwarded-For`。
+
+## 通知采集和可选服务
+
+从仓库内的 ops-backend 目录执行 docker compose up -d --build。构建需要相邻的 backend 目录。collector 独立运行，持久卷 notice_data 保存采集库和发布结果。app 以只读方式挂载该卷。用 docker compose logs -f collector 查看刷新情况，首轮发布后在管理后台查看高校覆盖情况。
+
+在 .env 中按需设置 BYQ_OPS_AI_KEY 和 BYQ_SMTP_USER。模型加密密钥需长期保留。QQ 邮箱授权码单独保存在本机 instance/secrets/smtp_password，文件只写授权码，允许容器用户 UID 10001 读取。该目录只读挂载到 /run/secrets，请只放此服务所需的凭据。修改配置后重新执行 docker compose up -d --force-recreate app。
+
+## 自动测试与交付
+
+GitHub Actions 在推送、合并请求或手动触发时编译前端，运行两套后端测试，构建镜像并检查采集结果能否被后台读取。主分支通过后可下载 server-images，解压后执行 docker load -i server-images.tar.gz，再在 ops-backend 目录执行 docker compose -p baoyan up -d --no-build。已有部署请沿用原 Compose 项目名及数据卷，可直接用上方源码构建命令更新。

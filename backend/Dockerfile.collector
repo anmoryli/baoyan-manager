@@ -1,0 +1,11 @@
+FROM python:3.11-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BYQ_DATA_DIR=/collector
+WORKDIR /app
+# ??????????????????????? OCR ??????
+COPY requirements-win.txt ./
+RUN grep -E '^(beautifulsoup4|requests|charset-normalizer|lxml)>' requirements-win.txt > requirements.txt \
+    && pip install --no-cache-dir -r requirements.txt \
+    && mkdir /collector && chown 10001:10001 /collector
+COPY byq ./byq
+USER 10001:10001
+CMD ["python", "-m", "byq.collector"]

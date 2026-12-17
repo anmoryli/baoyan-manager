@@ -1,8 +1,20 @@
 services:
+  collector:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile.collector
+    restart: unless-stopped
+    volumes:
+      - notice_data:/collector
+
   app:
+    depends_on:
+      - collector
     build: .
     restart: unless-stopped
     environment:
+      BYQ_OPS_AI_KEY: ${BYQ_OPS_AI_KEY:-}
+      BYQ_SMTP_USER: ${BYQ_SMTP_USER:-}
       BYQ_OPS_INSTANCE: /data
       BYQ_OPS_DB: /data/ops.db
       # 必填：在 .env 中设置（见 .env.example）
@@ -14,6 +26,8 @@ services:
       BYQ_OPS_TRUST_PROXY: "1"
     volumes:
       - ops_data:/data
+      - notice_data:/data/collector:ro
+      - ./instance/secrets:/run/secrets:ro
     expose:
       - "8000"
 
@@ -35,5 +49,6 @@ services:
 
 volumes:
   ops_data:
+  notice_data:
   caddy_data:
   caddy_config:

@@ -1,0 +1,16 @@
+**
+!requirements-win.txt
+!byq/
+!byq/__init__.py
+!byq/config.py
+!byq/db.py
+!byq/collector.py
+!byq/services/
+!byq/services/__init__.py
+!byq/services/national.py
+!byq/services/notices.py
+!byq/services/scraper.py
+!byq/data/
+!byq/data/sources.json
+!byq/data/universities.json
+!byq/services/notice_feed.py
