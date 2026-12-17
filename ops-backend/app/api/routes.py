@@ -20,10 +20,12 @@ from ..db import get_db, transaction
 from ..netutil import client_ip, ip_prefix
 from ..timeutil import utc_now_iso
 from .auth import hash_token, require_user
+from .notices import notice_feed
 from .errors import ApiError
 from .validation import validate_enroll_payload, validate_sync_payload
 
 bp = Blueprint("api", __name__, url_prefix="/api/v1")
+bp.add_url_rule("/notices", view_func=notice_feed, methods=["GET"])
 
 ZERO_ACCEPTED = {"profile": False, "applications": 0, "ai_messages": 0}
 
