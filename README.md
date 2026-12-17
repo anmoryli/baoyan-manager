@@ -15,6 +15,14 @@
 - 档案标题显示已填字段数量。AI 输入框固定在对话区底部，按 Enter 发送，Shift + Enter 换行。
 - 上翻阅读时点“回到最新”可继续跟随回答。重新打开生成中的对话会接着显示新内容。
 
+## 邮箱登录和服务器功能
+
+在「数据与隐私」填写已部署的 HTTPS 后台地址，按[邮箱登录说明](docs/邮箱登录界面.md)验证邮箱。登录和资料同步分别控制。学生端发日程提醒使用自己的发件邮箱，登录验证码由运营后台发送。
+
+- [服务器部署与凭据配置](ops-backend/README.md)说明如何一起启动后台、采集服务和 HTTPS 入口。
+- [通知采集](docs/通知采集.md)和[通知同步](docs/通知同步.md)说明如何从研招网和学校官网采集、查看覆盖报告，以及如何设置 BYQ_NOTICE_SERVER。
+- [模型管理](docs/AI服务.md)说明如何为运营后台配置模型、测试、发布和回滚。学生端 BYQ_AI_SERVER 需与邮箱登录地址一致。
+
 ## 技术结构
 
 | 部分 | 位置 | 说明 |
@@ -54,8 +62,8 @@ backend/.venv/bin/python build/manual/make_manual.py
 ## 测试
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q      # 后端 25 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
-cd ops-backend && .venv/bin/python -m pytest -q        # 运营后台 141 项
+cd backend && .venv/bin/python -m pytest tests -q      # 后端 35 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
+cd ops-backend && .venv/bin/python -m pytest -q        # 运营后台 151 项
 BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的自检
 ```
 

@@ -1,7 +1,7 @@
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 BYQ_DATA_DIR=/collector
 WORKDIR /app
-# ??????????????????????? OCR ??????
+# 采集进程只装网页解析依赖，省去桌面端的 OCR 和模型运行库。
 COPY requirements-win.txt ./
 RUN grep -E '^(beautifulsoup4|requests|charset-normalizer|lxml)>' requirements-win.txt > requirements.txt \
     && pip install --no-cache-dir -r requirements.txt \
