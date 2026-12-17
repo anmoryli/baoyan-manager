@@ -41,7 +41,7 @@
 ## 混元和本机管理页
 
 - AI 页面每 30 秒刷新模型信息。每次提问和重试都会单独向已绑定的服务器确认配置，整轮请求使用同一修订。配置获取失败时改用本机配置。Windows 本机调试可使用系统凭据 baoyan-quanliucheng / local-model 和用户数据目录中的 local-model.enabled 标记，调用硅基流动混元模型。
-- 工具进度只在右侧展示，手动收起后可点“工具活动”重新打开。通知检索先筛选再分页。程序运行期间，默认在一轮采集完成约 5 分钟后重新检查，已有自定义间隔继续生效。详见[通知采集说明](docs/通知采集.md)。
+- 工具进度只在右侧展示，手动收起后可点“工具活动”重新打开。通知检索先筛选再分页。通过设备验证后，EXE 持续轮查研招网招生单位，推免专栏与学校官网默认每轮完成后等 5 分钟再查，重启后续抓。详见[通知采集说明](docs/通知采集.md)。
 - 发起 AI 问答时，问题和相关档案会发给模型服务。询问自己的个人陈述等材料时，匹配材料的文字也会随问题发送。运营后台的同步授权单独管理。
 - 查询招生通知时，模型提取筛选词，客户端只接受问题里出现的地区、批次、学校关键词和专业。结果中的标题和截止日期来自本地通知库。
 - 管理员在项目目录双击 `ops-backend/start-admin.cmd`，浏览器打开 [本机管理页](http://127.0.0.1:8766/admin/login)。本机地址仅供本机访问，异地客户端同步需要单独部署可访问的 HTTPS 服务。
@@ -66,7 +66,7 @@ backend/.venv/bin/python build/manual/make_manual.py
 ## 测试
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q      # 后端 53 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
+cd backend && .venv/bin/python -m pytest tests -q      # 后端 62 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
 cd ops-backend && .venv/bin/python -m pytest -q        # 运营后台 151 项
 BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的自检
 ```
