@@ -759,14 +759,15 @@ def _hunyuan_answer(r: Run, question: str, seed: list[Any], cfg: dict) -> None:
             r.token(chunk.content)
 
 
-def _run(r: Run) -> None:
+def _run(r: Run, snapshot=None) -> None:
     global _current
     status = "done"
     error = ""
     r.emit("run_start", {"kind": r.kind, "model": "", "question": r.question})
     try:
-        cfg = llm.ensure_ready()
-        r.emit("phase", {"phase": "model", "label": f"模型接口已就绪（{cfg['model']}）"})
+        cfg = snapshot or llm.ensure_ready()
+        db.execute("UPDATE ai_runs SET model=? WHERE id=?", (cfg["model"], r.id))
+        r.emit("phase", {"phase": "model", "label": f"{'服务器模型' if cfg.get('source') == 'server' else '本机配置'}（{cfg['model']}）"})
         from langchain_core.messages import AIMessageChunk, HumanMessage
 
         if r.kind == "定位":
@@ -779,7 +780,7 @@ def _run(r: Run) -> None:
             seed = preflight_chat(r)
             question = r.question
         r.check_cancel()
-        if cfg.get("mode") == "json_local" or cfg["model"] == "tencent/Hunyuan-MT-7B":
+        if cfg.get("mode") == "json_local" or (not cfg.get("mode") and cfg["model"] == "tencent/Hunyuan-MT-7B"):
             _hunyuan_answer(r, question, seed, cfg)
         else:
             agent = build_agent(cfg)
@@ -835,7 +836,7 @@ def _run(r: Run) -> None:
             _current = None
 
 
-def start_run(kind: str, question: str, parent_run_id: str | None = None) -> dict:
+def start_run(kind: str, question: str, parent_run_id: str | None = None, *, snapshot=None) -> dict:
     global _current
     with _run_lock:
         if _current is not None:
@@ -847,7 +848,7 @@ def start_run(kind: str, question: str, parent_run_id: str | None = None) -> dic
         )
         r = Run(run_id, kind, question, parent_run_id)
         _current = r
-    t = threading.Thread(target=_run, args=(r,), name=f"byq-ai-{run_id[:8]}", daemon=True)
+    t = threading.Thread(target=_run, args=(r, snapshot), name=f"byq-ai-{run_id[:8]}", daemon=True)
     t.start()
     return {"run_id": run_id, "kind": kind, "status": "running"}
 

@@ -179,7 +179,7 @@ export default function AiAdvisor() {
   }
 
   const start = async (kind: '定位' | '问答', question?: string) => {
-    if (running || starting || !ai.configured) return
+    if (running || starting) return
     const q = (question ?? input).trim()
     if (kind === '问答' && !q) {
       toast.push('请先输入问题', 'err')
@@ -316,6 +316,9 @@ export default function AiAdvisor() {
       <div className="page-head">
         <div className="grow">
           <h1>AI 定位</h1>
+          {ai.configured && !running && <div className="small muted">
+            {ai.source === 'server' ? '服务器模型' : '本机配置'} · {ai.model}
+          </div>}
           <div className="page-desc">先读你的档案，再检索本机通知、核对高校原文、逐条比对条件。建议里的“官网明文条件”和“AI 判断”分开标注。</div>
         </div>
         <div className="page-actions">
@@ -339,7 +342,7 @@ export default function AiAdvisor() {
       {!ai.configured && (
         <div style={{ marginBottom: 14 }}>
           <Callout tone="warn" icon={<Settings size={16} />}>
-            AI 服务暂不可用，请稍后重试。
+            {ai.reason || 'AI 服务暂不可用，请稍后重试。'}
           </Callout>
         </div>
       )}
@@ -377,7 +380,7 @@ export default function AiAdvisor() {
                 <Empty title="从一个具体问题开始" desc="定位会读取你的档案和本机通知；问答可以问流程，也可以让它读你的材料。" />
                 <div className="row wrap" style={{ justifyContent: 'center', gap: 8 }}>
                   {['根据我的档案做一次院校定位', '夏令营和预推免有什么区别？', '我的个人陈述里提到了什么研究计划？'].map((q) => (
-                    <button key={q} className="btn" onClick={() => start(q.includes('定位') ? '定位' : '问答', q)} disabled={!ai.configured || starting}>
+                    <button key={q} className="btn" onClick={() => start(q.includes('定位') ? '定位' : '问答', q)} disabled={starting}>
                       {q}
                     </button>
                   ))}
@@ -424,10 +427,10 @@ export default function AiAdvisor() {
                 }}
               />
               <div className="composer-actions">
-                <button className="btn ghost" onClick={() => start('定位')} disabled={running || starting || !ai.configured}>
+                <button className="btn ghost" onClick={() => start('定位')} disabled={running || starting}>
                   <Compass size={15} /> 开始定位
                 </button>
-                <button className="btn primary" onClick={() => start('问答')} disabled={!input.trim() || running || starting || !ai.configured}>
+                <button className="btn primary" onClick={() => start('问答')} disabled={!input.trim() || running || starting}>
                   <MessageSquare size={14} /> 发送
                 </button>
               </div>

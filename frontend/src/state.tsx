@@ -11,7 +11,7 @@ type AppState = {
   glossary: GlossaryItem[]
   reminders: ReminderStatus | null
   home: { cards: NextCard[]; stats: Record<string, number> } | null
-  ai: { configured: boolean; reason: string; model: string; base_url: string; api_key_set: boolean; api_key_hint: string }
+  ai: { source?: 'local' | 'server'; configured: boolean; reason: string; model: string; base_url: string; api_key_set: boolean; api_key_hint: string }
   refreshProfile: () => Promise<void>
   refreshReminders: () => Promise<void>
   refreshHome: () => Promise<void>

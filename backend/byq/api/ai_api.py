@@ -39,15 +39,15 @@ def create_run():
     kind = data.get("kind") or "问答"
     if kind not in ("定位", "问答"):
         raise ValueError("kind 必须是 定位 或 问答")
-    if not llm.is_configured():
-        raise ApiError("AI 服务暂不可用，请稍后重试。", 503, "ai_not_configured")
     question = (data.get("question") or "").strip()
     if kind == "定位" and not question:
         question = "请根据我的档案和本地通知，给出院校定位建议。"
     if not question:
         raise ValueError("请输入问题")
     try:
-        return ok(agent.start_run(kind, question, data.get("parent_run_id")))
+        return ok(agent.start_run(kind, question, data.get("parent_run_id"), snapshot=llm.ensure_ready()))
+    except llm.NotConfigured as e:
+        raise ApiError(str(e), 503, "ai_not_configured")
     except RuntimeError as e:
         raise ApiError(str(e), 409, "busy")
 
@@ -124,10 +124,10 @@ def retry(run_id: str):
     run = db.q1("SELECT * FROM ai_runs WHERE id=?", (run_id,))
     if not run:
         raise LookupError("运行记录不存在")
-    if not llm.is_configured():
-        raise ApiError("尚未配置 AI 接口", 503, "ai_not_configured")
     try:
-        return ok(agent.start_run(run["kind"], run["question"], parent_run_id=run_id))
+        return ok(agent.start_run(run["kind"], run["question"], parent_run_id=run_id, snapshot=llm.ensure_ready()))
+    except llm.NotConfigured as e:
+        raise ApiError(str(e), 503, "ai_not_configured")
     except RuntimeError as e:
         raise ApiError(str(e), 409, "busy")
 

@@ -74,6 +74,7 @@ Section
   File "..\..\backend\byq\services\agent.py"
   File "..\..\backend\byq\services\positioning.py"
   File "..\..\backend\byq\services\llm.py"
+  File "..\..\backend\byq\services\model_transport.py"
   File "..\..\backend\byq\services\notices.py"
   File "..\..\backend\byq\services\scraper.py"
   SetOutPath "$INSTDIR\resources\backend\app\byq\data"

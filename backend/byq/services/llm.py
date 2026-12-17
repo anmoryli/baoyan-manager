@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -26,35 +27,80 @@ def _read(path: Path) -> dict:
     return {}
 
 
-def _managed(server: str) -> dict:
-    import requests
-    from . import sync
+# 只缓存一份公开配置用于 304 校验，断网时不复用它。令牌换了就重新取。
+_cached = None
+UNAVAILABLE = "AI 服务暂不可用，请稍后重试。"
 
-    # 模型代理与现有同步账号共用设备身份，令牌只发送给绑定的 HTTPS 主机。
-    unavailable = {"base_url": "", "model": "", "api_key": "", "timeout": 120}
-    if not server.startswith("https://") or sync.get_config()["server_url"].rstrip("/") != server:
-        return unavailable
-    token = sync._get_token(sync.client_id())
-    if not token:
-        return unavailable
+
+def _unavailable(reason=UNAVAILABLE):
+    return dict(base_url="", model="", api_key="", timeout=120, reason=reason, source="server")
+
+
+def _managed(server, token, ca):
+    import hashlib
+    import requests
+    global _cached
+
+    identity = (server, hashlib.sha256(token.encode()).digest())
+    previous = _cached
+    headers = {"Authorization": "Bearer " + token}
+    if previous and previous[0] == identity and previous[1]:
+        headers["If-None-Match"] = previous[1]
     try:
-        res = requests.get(server + "/api/v1/ai/config", headers={"Authorization": "Bearer " + token},
-                           timeout=5, allow_redirects=False)
-        if res.status_code != 200:
-            return unavailable
-        data = res.json()
-        if not data.get("enabled") or data.get("mode") not in ("json_local", "native"):
-            return unavailable
-        return {"base_url": server + "/api/v1/ai", "model": data["model"], "api_key": token,
-                "timeout": 120, "revision": int(data["revision"]), "mode": data["mode"]}
-    except (requests.RequestException, ValueError, KeyError, TypeError):
-        return unavailable
+        # 与激活请求保持一致，设备令牌不经过系统代理或重定向。
+        with requests.Session() as session:
+            session.trust_env = False
+            res = session.get(server + "/api/v1/ai/config", headers=headers,
+                              timeout=5, allow_redirects=False, verify=ca or True)
+        if res.status_code in (401, 403):
+            return _unavailable("设备授权失效，请到数据与隐私重新激活或联系管理员。")
+        if res.status_code == 304 and "If-None-Match" in headers:
+            data = previous[2]
+        elif res.status_code == 200:
+            data = res.json()
+            if not isinstance(data, dict):
+                raise ValueError("配置格式错误")
+        else:
+            logging.warning("获取模型配置失败 HTTP %s", res.status_code)
+            return None
+        if data.get("enabled") is False:
+            _cached = None
+            return _unavailable()
+        if (data.get("enabled") is not True or data.get("mode") not in ("json_local", "native")
+                or not isinstance(data.get("model"), str) or not data["model"].strip()
+                or data.get("chat_path", "/api/v1/ai/chat/completions") != "/api/v1/ai/chat/completions"):
+            raise ValueError("模型配置字段异常")
+        cfg = dict(base_url=server + "/api/v1/ai", model=data["model"], api_key=token,
+                   timeout=int(data.get("client_timeout_seconds", 120)), revision=int(data["revision"]),
+                   mode=data["mode"], source="server", ca=ca, max_output_tokens=int(data.get("max_output_tokens", 4096)))
+        if cfg["timeout"] <= 0 or cfg["max_output_tokens"] <= 0:
+            raise ValueError("配置限制异常")
+        if res.status_code == 200:
+            _cached = (identity, res.headers.get("ETag"), data)
+        return cfg
+    except (requests.RequestException, ValueError, TypeError, KeyError, OSError) as exc:
+        logging.warning("无法确认服务器模型，检查本机配置 %s", type(exc).__name__)
+        return None
 
 
 def load_config() -> dict:
-    server = os.environ.get("BYQ_AI_SERVER", "").rstrip("/")
-    if server:
-        return _managed(server)
+    from . import sync
+
+    # 激活时绑定的地址决定令牌归属，环境变量不能把它转给其他服务器。
+    device = sync.get_config()
+    server = device["server_url"].rstrip("/")
+    if (server == sync.PUBLIC_SERVER or server.startswith("https://")) and device["enrolled"]:
+        token = sync._get_token(device["client_id"])
+        if token:
+            managed = _managed(server, token, device["ca_cert_path"])
+            if managed is not None:
+                return managed
+    cfg = _local_config()
+    cfg["source"] = "local"
+    return cfg
+
+
+def _local_config() -> dict:
     cfg = {"base_url": "", "api_key": "", "model": "", "timeout": 120}
     bundled = _read(BUNDLED_CONFIG)
     cfg.update({k: v for k, v in bundled.items() if k in cfg})
@@ -97,15 +143,16 @@ def status() -> dict:
         "base_url": c["base_url"],
         "model": c["model"],
         "api_key_set": bool(c["api_key"]),
-        "api_key_hint": (c["api_key"][:3] + "…" + c["api_key"][-3:]) if len(c["api_key"]) >= 8 else ("已填写" if c["api_key"] else ""),
-        "reason": "" if is_configured(c) else "AI 服务暂不可用",
+        "source": c["source"],
+        "api_key_hint": "" if c["source"] == "server" else (c["api_key"][:3] + "…" + c["api_key"][-3:]) if len(c["api_key"]) >= 8 else ("已填写" if c["api_key"] else ""),
+        "reason": "" if is_configured(c) else c.get("reason", UNAVAILABLE),
     }
 
 
 def ensure_ready() -> dict:
     c = load_config()
     if not is_configured(c):
-        raise NotConfigured("AI 服务暂不可用，请稍后重试。")
+        raise NotConfigured(c.get("reason", UNAVAILABLE))
     return c
 
 
@@ -123,13 +170,14 @@ def chat_model(*, snapshot=None, **overrides: Any):
         "max_retries": 1,
     }
     if "revision" in c:
-        import uuid
         import httpx
-        # 每次模型调用独立生成请求号，避免提取参数和最终回答混用。
-        def identify(request):
-            request.headers["Idempotency-Key"] = str(uuid.uuid4())
+        import ssl
+        from .model_transport import ModelTransport
+
+        verify = ssl.create_default_context(cafile=c["ca"]) if c.get("ca") else True
+        client = httpx.Client(transport=ModelTransport(verify=verify), follow_redirects=False)
         params.update(default_headers={"X-Config-Revision": str(c["revision"])},
-                      http_client=httpx.Client(follow_redirects=False, event_hooks={"request": [identify]}),
-                      max_retries=0)
+                      http_client=client, max_retries=0)
+        overrides["max_tokens"] = min(overrides.get("max_tokens", c["max_output_tokens"]), c["max_output_tokens"])
     params.update(overrides)
     return ChatOpenAI(**params)
