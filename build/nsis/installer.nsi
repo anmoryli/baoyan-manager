@@ -69,6 +69,10 @@ Section
   ; 随包只交付代码和手册，密钥由运行机器或服务端管理。
   SetOutPath "$INSTDIR\resources\backend\app\byq\services"
   File "..\..\backend\byq\services\notice_feed.py"
+  File "..\..\backend\byq\services\national.py"
+  File "..\..\backend\byq\services\desktop_catalog.py"
+  File "..\..\backend\byq\services\recommended.py"
+  File "..\..\backend\byq\services\desktop_notices.py"
   File "..\..\backend\byq\services\sync.py"
   File "..\..\backend\byq\services\devices.py"
   File "..\..\backend\byq\services\device_identity.py"
@@ -81,6 +85,7 @@ Section
   File "..\..\backend\byq\services\scraper.py"
   SetOutPath "$INSTDIR\resources\backend\app\byq\data"
   File "..\..\backend\byq\data\sources.json"
+  File "..\..\backend\byq\data\universities.json"
   ; 正式发布把服务端公钥封进安装包，联调包可由管理员另行安装。
 !if /FileExists "..\..\backend\byq\data\device-server.pem"
   File "..\..\backend\byq\data\device-server.pem"

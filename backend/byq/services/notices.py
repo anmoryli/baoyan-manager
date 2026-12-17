@@ -9,6 +9,7 @@ import hashlib
 import json
 import re
 import time
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
@@ -429,19 +430,42 @@ def find_superseded(parsed: dict, url: str) -> int | None:
     return best["id"] if best and best_s >= 0.45 else None
 
 
+_notice_lock = threading.Lock()
+
+
 def upsert_notice(source: dict, item: dict, detail: dict | None, *, remote=False) -> tuple[int, str]:
     """返回 (notice_id, action)。action: new / updated / unchanged / duplicate。"""
+    # 官网与研招网会同时发现同一条原文，查询和写入放在同一把锁里。
+    with _notice_lock:
+        return _upsert_notice(source, item, detail, remote)
+
+
+def _upsert_notice(source, item, detail, remote):
     url = scraper.norm_url(item["url"])
     existing = db.q1("SELECT * FROM notices WHERE url=?", (url,))
     # 同一条原文先被聚合站发现时，后续让官网接管；反过来不覆盖官网正文。
     if existing and existing["source_id"] != source["id"]:
-        if not existing["is_aggregator"] or source.get("kind") == "aggregator":
+        # 研招网摘要仅用于发现。学校官网随后抓到正文时可以接管同一链接。
+        from_index = (existing["source_id"] or "").startswith("desktop_chsi_")
+        incoming_index = source["id"].startswith("desktop_chsi_")
+        if source.get("kind") == "aggregator" or (not existing["is_aggregator"] and not from_index):
+            return existing["id"], "unchanged"
+        if incoming_index and existing["is_aggregator"]:
+            # 聚合站链接得到研招网确认后可直接展示，保留已经提取的正文。
+            db.execute("UPDATE notices SET source_id=?,is_aggregator=0,relevant=1 WHERE id=?", (source["id"], existing["id"]))
+            return existing["id"], "updated"
+        if incoming_index:
             return existing["id"], "unchanged"
         db.execute("UPDATE notices SET source_id=?, is_aggregator=0 WHERE id=?", (source["id"], existing["id"]))
+    if (existing and source["id"].startswith("desktop_chsi_") and existing["raw_text"]
+            and existing["raw_text"] != existing["title"]):
+        return existing["id"], "unchanged"
     text = existing["raw_text"] if remote and existing else (detail or {}).get("text", "")
     published = item.get("date") or (detail or {}).get("date")
     overrides = {k: item[k] for k in ("school", "college", "stage", "region", "year") if item.get(k)}
     parsed = parse_notice(item["title"], text, (detail or {}).get("links", []), source, published, url, overrides)
+    if source["id"] == "desktop_chsi_topic":
+        parsed["relevant"] = True
     pdf_url = (detail or {}).get("pdf_url") or ""
     if pdf_url and len(text) < 200:
         parsed["body_note"] = f"正文为 PDF，请打开原文查看：{pdf_url}"
@@ -526,6 +550,14 @@ def refresh_source(source: dict, max_details: int = 12) -> dict:
         stats["list_items"] = len(items)
         stats["pages"] = res.get("pages", 1)
         known = {r["url"]: r for r in db.q("SELECT url, title, content_hash, link_status, raw_text=title AS stub, relevant, published_at FROM notices WHERE source_id=? ORDER BY fetched_at ASC", (source["id"],))}
+        # 报名截止时间可能只改正文。每个官网每轮最多复查一条六小时前抓过的相关公告。
+        revisit = None
+        if source.get("desktop") and source.get("kind") != "aggregator":
+            revisit = db.q1("""SELECT url,title,published_at AS date FROM notices
+                               WHERE source_id=? AND relevant=1 AND raw_text<>title
+                               AND link_status='ok' AND julianday(fetched_at)<=julianday('now','-6 hours')
+                               AND (published_at IS NULL OR published_at>=date('now','-180 days'))
+                               ORDER BY fetched_at LIMIT 1""", (source["id"],))
         urls = [it["url"] for it in items]
         current = set(urls)
         # 上一轮只存过标题的通知，即使已经翻到更早的页也要继续补正文。
@@ -538,10 +570,15 @@ def refresh_source(source: dict, max_details: int = 12) -> dict:
             items = [it for it in items if it["url"] not in official]
         # 正文请求有限，先给明确的推免通知，再处理普通公告。
         items.sort(key=lambda it: (not is_baoyan_relevant(it["title"]), known.get(it["url"], {}).get("link_status") == "失效"))
+        if revisit and scraper.fetchable(revisit["url"]):
+            current_item = next((it for it in items if it["url"] == revisit["url"]), None)
+            if current_item:
+                items.remove(current_item)
+            items.insert(0, current_item or revisit)
         fetched = 0
         for it in items:
             k = known.get(it["url"])
-            need_detail = (k is None or k["title"] != it["title"] or not k.get("content_hash")
+            need_detail = ((revisit and it["url"] == revisit["url"]) or k is None or k["title"] != it["title"] or not k.get("content_hash")
                            or k["link_status"] == "失效" or k["stub"])
             if need_detail and fetched >= max_details:
                 if k is None:
@@ -607,10 +644,10 @@ def refresh_desktop(only_enabled=True, source_ids=None, max_details=12) -> dict:
     server = os.getenv("BYQ_NOTICE_SERVER", "").strip().rstrip("/")
     if server and not source_ids:
         return pull(server)
-    return refresh_all(only_enabled, source_ids, max_details)
+    return refresh_all(only_enabled, source_ids, max_details, desktop=True)
 
 
-def refresh_all(only_enabled: bool = True, source_ids: list[str] | None = None, max_details: int = 12) -> dict:
+def refresh_all(only_enabled: bool = True, source_ids: list[str] | None = None, max_details: int = 12, *, desktop=False) -> dict:
     sql = "SELECT * FROM sources WHERE 1=1"
     params: list[Any] = []
     if only_enabled:
@@ -625,6 +662,7 @@ def refresh_all(only_enabled: bool = True, source_ids: list[str] | None = None, 
     aggregators = []
     for row in rows:
         source = source_dict(row)
+        source["desktop"] = desktop
         if source["kind"] == "aggregator":
             aggregators.append(source)
         else:

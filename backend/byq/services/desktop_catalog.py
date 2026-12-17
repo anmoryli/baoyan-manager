@@ -32,7 +32,7 @@ def summary():
 
 
 @lru_cache(maxsize=1)
-def _regions():
+def regions():
     rows = json.loads(config.SOURCES_FILE.with_name("universities.json").read_text(encoding="utf8"))
     return {r["school"]: r["region"] for r in rows}
 
@@ -57,7 +57,7 @@ def _read(school, url):
         if national.is_baoyan_relevant(title):
             row = link.find_parent("tr")
             date = row.select_one("td:last-child") if row else None
-            items.append(dict(title=title, school=school, region=_regions().get(school, ""),
+            items.append(dict(title=title, school=school, region=regions().get(school, ""),
                               url=urljoin(national.ROOT, link["href"]),
                               date=_date(date.get_text(strip=True)) if date else None))
     # 只接受同一学校、同一栏目的更大偏移，忽略上一页和其他栏目。
@@ -84,7 +84,11 @@ def step():
     queue = state.setdefault("queue", [])
     retry = db.q1("""SELECT * FROM desktop_checks WHERE failures>0 AND retry_at<=?
                     ORDER BY retry_at LIMIT 1""", (time.time(),))
+    # 多所学校一起超时时，每次重试后继续处理正常队列，避免新学校一直排队。
+    if state.pop("retried", False) and (queue or state.get("retry_at", 0) <= time.time()):
+        retry = None
     if retry:
+        state["retried"] = True
         school, url, history = retry["school"], retry["retry_url"], retry["retry_url"] == retry["history"]
     elif not queue:
         if state.get("retry_at", 0) > time.time():
@@ -93,6 +97,9 @@ def step():
             entries, offset = national._directory(state.get("offset", 0))
         except (requests.RequestException, ValueError) as exc:
             count = state.get("failures", 0) + 1
+            # 招生单位减少后，之前的尾页可能消失，重新从首页读取最新目录。
+            if count >= 3 and isinstance(exc, ValueError):
+                state["offset"] = 0
             state.update(failures=count, retry_at=_backoff(count), error=str(exc)[:250])
             db.set_setting(KEY, state)
             raise
@@ -106,7 +113,10 @@ def step():
         school, url, history = queue.pop(0)
 
     old = db.q1("SELECT * FROM desktop_checks WHERE school=?", (school,))
-    if retry or not old["failures"]:
+    # 历史页持续失效时，下轮仍查本校首页，沿新分页链接重新补抓。
+    changed = not retry and not history and old["failures"] and (
+        old["retry_url"] != url or old["failures"] >= 3)
+    if retry or not old["failures"] or changed:
         try:
             items, following = _read(school, url)
         except (requests.RequestException, ValueError) as exc:
@@ -117,7 +127,8 @@ def step():
         else:
             yield from items
             if not history and following:
-                following = old["history"] or following
+                if not changed:
+                    following = old["history"] or following
                 if not retry:
                     queue.append([school, following, True])
             db.execute("""UPDATE desktop_checks SET failures=0,history=?,error='',checked_at=?

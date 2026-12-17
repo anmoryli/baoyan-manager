@@ -9,7 +9,7 @@ from flask import Flask, jsonify, request, send_from_directory
 
 from . import config, db
 from .api import ai_api, applications_api, core, materials_api, notices_api, privacy_api, schedule_api
-from .services import backup, devices, notices, reminders, sync
+from .services import backup, desktop_notices, devices, notices, reminders, sync
 
 
 def _background_maintenance(app: Flask) -> None:
@@ -104,6 +104,7 @@ def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
             db.set_setting("notices_last_refresh", "")
         reminders.start_service()
         _background_maintenance(app)
+        desktop_notices.start()
         if auto_backup and db.get_setting("auto_backup", True):
             def after_login():
                 while not devices.allowed():

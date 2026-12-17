@@ -45,3 +45,13 @@ def test_retry(pages, monkeypatch):
     db.execute("UPDATE desktop_checks SET retry_at=0")
     assert list(catalog.step())[0]["school"] == "北京大学"
     assert catalog.summary()["failed"] == 0
+
+
+def test_old_tail_page_disappears(pages, monkeypatch):
+    def missing(offset):
+        raise ValueError("末页已经移除")
+    monkeypatch.setattr(catalog.national, "_directory", missing)
+    db.set_setting(catalog.KEY, {"offset": 940, "failures": 2})
+    with pytest.raises(ValueError):
+        list(catalog.step())
+    assert db.get_setting(catalog.KEY)["offset"] == 0
