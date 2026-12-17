@@ -73,3 +73,17 @@ def refresh_queue():
 
 def _unused() -> Any:
     return sync
+
+
+@bp.post("/privacy/email/send")
+@handle_errors
+def send_email_code():
+    sync.email_auth(body(), "send")
+    return ok()
+
+
+@bp.post("/privacy/email/login")
+@handle_errors
+def email_login():
+    sync.email_auth(body(), "login")
+    return ok()

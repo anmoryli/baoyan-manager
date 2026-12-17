@@ -38,21 +38,19 @@ def _free_port() -> int:
     return p
 
 
+# 测试后台和学生端使用同一个专用接入密钥，无需读取开发机配置。
 def _enroll_key() -> str:
-    env = (OPS_DIR / ".env").read_text(encoding="utf-8")
-    m = re.search(r"^BYQ_OPS_ENROLL_KEY=(.+)$", env, re.M)
-    return m.group(1).strip().strip('"').strip("'") if m else ""
+    return "integration-test-only-enroll-key"
 
 
 @pytest.fixture(scope="module")
 def ops_server(tmp_path_factory):
-    if not OPS_PY.exists():
-        pytest.skip("运营后台未安装（ops-backend/.venv 不存在）")
+    interpreter = OPS_PY if OPS_PY.exists() else Path(sys.executable)
     inst = tmp_path_factory.mktemp("ops-instance")
     port = _free_port()
     log = open(inst / "ops.log", "w")
     proc = subprocess.Popen(
-        [str(OPS_PY), "run_local.py", "--port", str(port)],
+        [str(interpreter), "run_local.py", "--port", str(port)],
         cwd=str(OPS_DIR),
         env={**os.environ, "BYQ_OPS_INSTANCE": str(inst), "BYQ_OPS_ENROLL_KEY": _enroll_key()},
         stdout=log,
@@ -77,7 +75,7 @@ def ops_server(tmp_path_factory):
     if not ok:
         proc.terminate()
         log.close()
-        pytest.skip("运营后台未能启动：" + (inst / "ops.log").read_text()[-800:])
+        pytest.fail("运营后台未能启动，请检查测试实例的 ops.log")
     creds = json.loads((inst / "bootstrap_admin.json").read_text(encoding="utf-8"))
     yield {"base": base, "ca": str(ca), "db": str(inst / "ops.db"), "admin": creds}
     proc.terminate()
@@ -212,3 +210,38 @@ def test_sync_end_to_end(client, clean_db, ops_server, monkeypatch):
     assert res3["ok"]
     ov = client.get("/api/privacy/overview").get_json()
     assert ov["delete_requested_at"]
+
+
+def test_email_login(client, clean_db, tmp_path, monkeypatch):
+    """本地接口转发给真实后台应用，只替换邮件投递和网络传输。"""
+    import keyring
+    from types import SimpleNamespace
+    monkeypatch.syspath_prepend(str(OPS_DIR))
+    from app import create_app
+    from app.api import email_login
+
+    ops = create_app(env={"BYQ_OPS_INSTANCE": str(tmp_path), "BYQ_OPS_DB": str(tmp_path / "ops.db"),
+                          "BYQ_OPS_ENROLL_KEY": _enroll_key(), "BYQ_OPS_ADMIN_PASSWORD": "test-password-123"})
+    sent = {}
+    monkeypatch.setattr(email_login, "deliver", lambda email, code: sent.update({email: code}))
+    monkeypatch.setattr(keyring, "get_keyring", lambda: ring)
+    ring = make_memory_keyring()
+    server = "https://ops.example.com"
+
+    def post(url, **kwargs):
+        assert kwargs["verify"] is True and not kwargs["allow_redirects"]
+        response = ops.test_client().post(url.removeprefix(server), json=kwargs["json"], headers=kwargs["headers"])
+        return SimpleNamespace(status_code=response.status_code, json=response.get_json)
+
+    monkeypatch.setattr(requests, "post", post)
+    base = "/api/privacy/email/"
+    data = dict(server_url=server, email="student@example.com")
+    assert client.post(base + "send", json=data).get_json()["ok"]
+    assert not sync.get_config()["enrolled"]
+    data["code"] = sent[data["email"]]
+    assert client.post(base + "login", json=data).get_json() == {"ok": True}
+    assert sync.get_config()["enrolled"]
+    assert sync.get_config()["email"] == data["email"]
+    assert not any(sync.consents().values())
+    assert not client.post(base + "send", json=dict(data, email="other@example.com")).get_json()["ok"]
+    assert not client.post(base + "login", json=dict(data, server_url="https://other.example.com")).get_json()["ok"]

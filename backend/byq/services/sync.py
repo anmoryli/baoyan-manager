@@ -71,6 +71,7 @@ def get_config() -> dict:
     token = _get_token(cid)
     return {
         "server_url": url,
+        "email": db.get_setting("ops_email", ""),
         "enroll_key_set": bool(db.get_setting("ops_enroll_key", "")),
         "enrolled": bool(token),
         "user_id": db.get_setting("ops_user_id", "") or "",
@@ -86,6 +87,8 @@ def set_config(data: dict) -> dict:
         if url and not (url.startswith("https://") or re.match(r"https?://(127\.0\.0\.1|localhost)(:\d+)?$", url)):
             raise ValueError("运营后台地址必须是 HTTPS 地址（仅本机调试允许 http://127.0.0.1）")
         if url != (db.get_setting("ops_server_url", "") or ""):
+            if db.get_setting("ops_email", ""):
+                raise ValueError("本机已绑定邮箱，请使用原服务器地址")
             db.set_setting("ops_server_url", url)
             _set_token(client_id(), None)
             db.set_setting("ops_user_id", "")
@@ -362,7 +365,7 @@ def _post(path: str, payload: dict, token: str | None = None) -> tuple[int, dict
         verify = cfg["ca_cert_path"]
     elif cfg.get("allow_insecure"):
         verify = False
-    r = requests.post(url, json=payload, headers=headers, timeout=20, verify=verify)
+    r = requests.post(url, json=payload, headers=headers, timeout=20, verify=verify, allow_redirects=False)
     try:
         body = r.json()
     except Exception:
@@ -370,10 +373,56 @@ def _post(path: str, payload: dict, token: str | None = None) -> tuple[int, dict
     return r.status_code, body
 
 
+def email_auth(data: dict, action: str) -> None:
+    """登录成功后再绑定服务器，验证码只用于本次请求。"""
+    import requests
+    from urllib.parse import urlsplit
+
+    url = str(data.get("server_url", "")).strip().rstrip("/")
+    addr = str(data.get("email", "")).strip().lower()
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
+        raise ValueError("请填写 HTTPS 服务器地址")
+    with _sync_lock:
+        cfg = get_config()
+        if cfg["email"] and cfg["email"] != addr:
+            raise ValueError("请使用本机已绑定的邮箱")
+        if cfg["server_url"] and cfg["server_url"] != url:
+            raise ValueError("请使用已配置的运营后台地址")
+        payload = {"email": addr}
+        headers = {}
+        if action == "login":
+            payload.update(client_id=cfg["client_id"], code=str(data.get("code", "")))
+            if cfg["enrolled"] and cfg["server_url"] == url:
+                headers["Authorization"] = "Bearer " + _get_token(cfg["client_id"])
+        try:
+            response = requests.post(url + "/api/v1/email/" + action, json=payload, headers=headers,
+                                     verify=cfg["ca_cert_path"] or True, timeout=25, allow_redirects=False)
+            result = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise ValueError("登录服务连接失败，请核对地址和证书") from exc
+        if response.status_code != 200:
+            messages = {"invalid_email": "邮箱格式有误", "rate_limited": "发送次数过多，请稍后再试",
+                        "invalid_code": "验证码错误或已失效", "account_conflict": "本机已关联其他账号",
+                        "mail_failed": "邮件发送失败，请稍后再试", "mail_unconfigured": "服务器尚未配置发件邮箱"}
+            raise ValueError(messages.get(result.get("error"), "邮箱验证失败，请稍后再试"))
+        if action == "login":
+            # 原有的同步授权和待发队列保持不变。
+            _set_token(cfg["client_id"], result["token"])
+            db.set_setting("ops_server_url", url)
+            db.set_setting("ops_user_id", result["user_id"])
+            db.set_setting("ops_email", addr)
+            db.set_setting("ops_enroll_key", "")
+            db.set_setting("ops_allow_insecure", False)
+            db.set_setting("sync_last_error", "")
+
+
 def _enroll() -> tuple[bool, str]:
     cfg = get_config()
     if not cfg["server_url"]:
         return False, "尚未填写运营后台地址"
+    if cfg["email"]:
+        return False, "登录已失效，请重新验证邮箱"
     key = db.get_setting("ops_enroll_key", "") or ""
     if not key:
         return False, "尚未填写接入密钥"
