@@ -68,6 +68,9 @@ Section
   File /r "${UIROOT}\*"
   ; 随包只交付代码和手册，密钥由运行机器或服务端管理。
   SetOutPath "$INSTDIR\resources\backend\app\byq\services"
+  File "..\..\backend\byq\services\notice_feed.py"
+  File "..\..\backend\byq\services\sync.py"
+  File "..\..\backend\byq\services\reminders.py"
   File "..\..\backend\byq\services\agent.py"
   File "..\..\backend\byq\services\positioning.py"
   File "..\..\backend\byq\services\llm.py"
@@ -76,6 +79,7 @@ Section
   SetOutPath "$INSTDIR\resources\backend\app\byq\data"
   File "..\..\backend\byq\data\sources.json"
   SetOutPath "$INSTDIR\resources\backend\app\byq\api"
+  File "..\..\backend\byq\api\privacy_api.py"
   File "..\..\backend\byq\api\notices_api.py"
   File "..\..\backend\byq\api\ai_api.py"
   SetOutPath "$INSTDIR\resources\backend\app\byq"
