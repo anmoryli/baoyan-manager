@@ -75,7 +75,61 @@ function profileValue(v: any): string {
   return String(v)
 }
 
-function EmailLogin({ config, reload }: { config: Overview['config']; reload: () => Promise<void> }) {
+type LoginProps = { config: Overview['config']; reload: () => Promise<void> }
+
+function Activation({ config, reload }: LoginProps) {
+  const { push: notify } = useToast()
+  const [server, setServer] = useState(config.server_url || 'https://175.24.205.213')
+  const [code, setCode] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function activate(event: React.FormEvent) {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    try {
+      await api('/api/privacy/activate', { method: 'POST', body: { server_url: server.trim(), code: code.trim() } })
+      setCode('')
+      await reload()
+      notify('本机激活成功', 'ok')
+    } catch (error: any) {
+      notify(error.message, 'err')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="card-title">
+        <Server size={15} /><span className="grow">设备激活</span>
+        <Tag tone={config.enrolled ? 'ok' : ''}>{config.enrolled ? '已接入' : '未接入'}</Tag>
+      </div>
+      <p className="small muted">核对服务器地址后，输入管理员提供的一次性激活码。重新激活会更新本机登录凭据，保留现有同步授权。</p>
+      <form onSubmit={activate} className="grid-2">
+        <Field label="服务器地址">
+          <input className="input" aria-label="激活服务器地址" type="url" required readOnly={busy || !!config.email}
+            value={server} onChange={e => { setServer(e.target.value); setCode('') }} />
+        </Field>
+        <Field label="一次性激活码">
+          <div className="row">
+            <input className="input" aria-label="一次性激活码" type="password" autoComplete="off" required readOnly={busy}
+              value={code} onChange={e => setCode(e.target.value)} placeholder="输入或粘贴激活码" />
+            <button type="submit" className="btn primary" disabled={busy || !code.trim()}>
+              {busy ? '正在激活…' : config.enrolled ? '重新激活' : '激活本机'}
+            </button>
+          </div>
+        </Field>
+      </form>
+      <details style={{ marginTop: 14 }}>
+        <summary className="small muted" style={{ cursor: 'pointer' }}>使用邮箱登录</summary>
+        <EmailLogin config={config} reload={reload} />
+      </details>
+    </div>
+  )
+}
+
+function EmailLogin({ config, reload }: LoginProps) {
   const { push: notify } = useToast()
   const [server, setServer] = useState(config.server_url || '')
   const [email, setEmail] = useState(config.email || '')
@@ -338,7 +392,7 @@ export default function Privacy() {
         </div>
       </div>
 
-      <EmailLogin key={JSON.stringify([data.config.server_url, data.config.email])} config={data.config} reload={load} />
+      <Activation key={JSON.stringify([data.config.server_url, data.config.email])} config={data.config} reload={load} />
 
       {/* ---- 用途说明 ---- */}
       <div className="card">
