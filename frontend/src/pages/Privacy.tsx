@@ -79,7 +79,7 @@ type LoginProps = { config: Overview['config']; reload: () => Promise<void> }
 
 function Activation({ config, reload }: LoginProps) {
   const { push: notify } = useToast()
-  const [server, setServer] = useState(config.server_url || 'https://175.24.205.213')
+  const [server, setServer] = useState(config.server_url || 'http://175.24.205.213')
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -106,6 +106,9 @@ function Activation({ config, reload }: LoginProps) {
         <Tag tone={config.enrolled ? 'ok' : ''}>{config.enrolled ? '已接入' : '未接入'}</Tag>
       </div>
       <p className="small muted">核对服务器地址后，输入管理员提供的一次性激活码。重新激活会更新本机登录凭据，保留现有同步授权。</p>
+      {server.trim().startsWith('http://') && (
+        <p className="small" style={{ color: 'var(--err)' }}>此地址使用 HTTP，激活码、设备令牌、提问和同步数据以明文传输。请勿发送敏感信息。</p>
+      )}
       <form onSubmit={activate} className="grid-2">
         <Field label="服务器地址">
           <input className="input" aria-label="激活服务器地址" type="url" required readOnly={busy || !!config.email}

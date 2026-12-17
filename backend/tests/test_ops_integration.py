@@ -224,8 +224,9 @@ def test_email_login(client, clean_db, tmp_path, monkeypatch):
                           "BYQ_OPS_ENROLL_KEY": _enroll_key(), "BYQ_OPS_ADMIN_PASSWORD": "test-password-123"})
     sent = {}
     monkeypatch.setattr(email_login, "deliver", lambda email, code: sent.update({email: code}))
-    monkeypatch.setattr(keyring, "get_keyring", lambda: ring)
     ring = make_memory_keyring()
+    monkeypatch.setattr(keyring, "get_password", ring.get_password)
+    monkeypatch.setattr(keyring, "set_password", ring.set_password)
     server = "https://ops.example.com"
 
     def post(url, **kwargs):

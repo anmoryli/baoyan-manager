@@ -15,6 +15,8 @@ from typing import Any
 from .. import config, db
 from . import conditions, profile_extract
 
+PUBLIC_SERVER = "http://175.24.205.213"
+
 WHITELIST_FIELDS = [
     {"field": "随机用户标识", "desc": "本机随机生成，不含姓名、学号或设备信息"},
     {"field": "专业", "desc": "本科专业名称"},
@@ -89,7 +91,7 @@ def set_config(data: dict) -> dict:
 def _save_config(data: dict) -> dict:
     if "server_url" in data:
         url = (data["server_url"] or "").strip().rstrip("/")
-        if url and not (url.startswith("https://") or re.match(r"https?://(127\.0\.0\.1|localhost)(:\d+)?$", url)):
+        if url and url != PUBLIC_SERVER and not (url.startswith("https://") or re.match(r"https?://(127\.0\.0\.1|localhost)(:\d+)?$", url)):
             raise ValueError("运营后台地址必须是 HTTPS 地址（仅本机调试允许 http://127.0.0.1）")
         if url != (db.get_setting("ops_server_url", "") or ""):
             if db.get_setting("ops_email", ""):
@@ -386,11 +388,11 @@ def activate(data: dict) -> None:
     import requests
     from urllib.parse import urlsplit
 
-    server = str(data.get("server_url", "https://175.24.205.213")).strip().rstrip("/")
+    server = str(data.get("server_url", PUBLIC_SERVER)).strip().rstrip("/")
     address = urlsplit(server)
-    if (address.scheme != "https" or not address.hostname or address.username is not None
+    if ((server != PUBLIC_SERVER and address.scheme != "https") or not address.hostname or address.username is not None
             or address.query or address.fragment or address.path or "\\" in server):
-        raise ValueError("请填写 HTTPS 服务器地址，如 https://175.24.205.213")
+        raise ValueError("请使用默认服务器地址或填写 HTTPS 地址")
     code = data.get("code")
     if not isinstance(code, str) or not code.strip():
         raise ValueError("请输入一次性激活码")
@@ -410,7 +412,7 @@ def activate(data: dict) -> None:
                 response = session.post(server + "/api/v2/activate", verify=True, allow_redirects=False,
                                         timeout=20, json=dict(code=code.strip(), client_id=cid, app_version=config.APP_VERSION))
         except requests.RequestException as exc:
-            raise ValueError("无法连接激活服务，请检查网络、地址和 HTTPS 证书") from exc
+            raise ValueError("无法连接激活服务，请检查网络和服务器地址") from exc
         if response.status_code != 200:
             raise ValueError(f"激活失败（{response.status_code}），请核对激活码或联系管理员")
         try:

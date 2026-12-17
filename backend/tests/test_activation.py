@@ -33,7 +33,7 @@ def test_activate_and_rotate(client, activation):
     import json
     calls, replies, ring = activation
     cid = sync.client_id()
-    for host, token in [("https://first.example", "a"*64), ("https://first.example", "b"*64),
+    for host, token in [("http://175.24.205.213", "d"*64), ("https://first.example", "a"*64), ("https://first.example", "b"*64),
                         ("https://next.example", "c"*64)]:
         replies.extend([(200, {}), (200, dict(token=token, user_id="user"))])
         result = client.post("/api/privacy/activate", json=dict(code="one-time", server_url=host))
