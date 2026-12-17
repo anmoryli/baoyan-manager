@@ -10,6 +10,7 @@ from tests.fakes import make_memory_keyring
 
 @pytest.fixture
 def activation(clean_db, monkeypatch):
+    monkeypatch.setattr("byq.services.devices.login_headers", lambda: {"X-Device-Key": "test"})
     ring = make_memory_keyring()
     monkeypatch.setattr(keyring, "get_password", ring.get_password)
     monkeypatch.setattr(keyring, "set_password", ring.set_password)

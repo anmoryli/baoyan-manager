@@ -22,6 +22,8 @@ def _selftest() -> int:
     from .app import create_app
 
     app = create_app(start_services=False, auto_backup=False)
+    # 自检仅在进程内发请求，运行完直接退出。
+    app.extensions["device_check"] = lambda: True
     c = app.test_client()
     results: list[tuple[str, str, str]] = []
 

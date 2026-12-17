@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from ..services import sync
+from ..services import devices, sync
 from .common import body, handle_errors, make_blueprint, ok
 
 bp = make_blueprint("privacy", "/api")
@@ -94,3 +94,21 @@ def send_email_code():
 def email_login():
     sync.email_auth(body(), "login")
     return ok()
+
+
+@bp.get("/devices/status")
+@handle_errors
+def device_status():
+    return ok(devices.update())
+
+
+@bp.post("/devices/bind")
+@handle_errors
+def bind_device():
+    return ok(devices.update("bind"))
+
+
+@bp.post("/devices/unbind")
+@handle_errors
+def unbind_device():
+    return ok(devices.update("unbind", body().get("device_id")))

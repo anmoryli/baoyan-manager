@@ -214,6 +214,7 @@ def test_sync_end_to_end(client, clean_db, ops_server, monkeypatch):
 
 def test_email_login(client, clean_db, tmp_path, monkeypatch):
     """本地接口转发给真实后台应用，只替换邮件投递和网络传输。"""
+    monkeypatch.setattr("byq.services.devices.login_headers", lambda: {"X-Device-Key": "test"})
     import keyring
     from types import SimpleNamespace
     monkeypatch.syspath_prepend(str(OPS_DIR))

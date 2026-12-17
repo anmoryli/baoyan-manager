@@ -340,9 +340,10 @@ def status() -> dict:
 
 
 def _loop() -> None:
+    from . import devices
     while not _stop.is_set():
         try:
-            if service_state() == "running":
+            if devices.allowed() and service_state() == "running":
                 scan()
         except Exception as e:  # noqa: BLE001
             db.set_setting("reminder_last_error", f"{type(e).__name__}: {e}"[:300])

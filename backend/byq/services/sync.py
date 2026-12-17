@@ -385,6 +385,7 @@ def _post(path: str, payload: dict, token: str | None = None) -> tuple[int, dict
 
 def activate(data: dict) -> None:
     """先探活，再提交一次性激活码。换服务器时只携带本机标识。"""
+    from . import devices
     import requests
     from urllib.parse import urlsplit
 
@@ -409,7 +410,8 @@ def activate(data: dict) -> None:
                 if ping.status_code != 200:
                     raise ValueError("服务器探活失败，请核对服务器地址")
                 session.cookies.clear()
-                response = session.post(server + "/api/v2/activate", verify=True, allow_redirects=False,
+                response = session.post(server + "/api/v2/activate", headers=devices.login_headers(),
+                                        verify=True, allow_redirects=False,
                                         timeout=20, json=dict(code=code.strip(), client_id=cid, app_version=config.APP_VERSION))
         except requests.RequestException as exc:
             raise ValueError("无法连接激活服务，请检查网络和服务器地址") from exc
@@ -422,6 +424,7 @@ def activate(data: dict) -> None:
         if (not isinstance(result, dict) or not isinstance(result.get("token"), str)
                 or not re.fullmatch("[a-f0-9]{64}", result["token"]) or not result.get("user_id")):
             raise ValueError("激活服务返回的设备凭据有误")
+        devices.lock()
         _set_token(cid, result["token"], server)
         db.set_setting("ops_server_url", server)
         db.set_setting("ops_user_id", result["user_id"])
@@ -433,13 +436,14 @@ def activate(data: dict) -> None:
 
 def email_auth(data: dict, action: str) -> None:
     """登录成功后再绑定服务器，验证码只用于本次请求。"""
+    from . import devices
     import requests
     from urllib.parse import urlsplit
 
     url = str(data.get("server_url", "")).strip().rstrip("/")
     addr = str(data.get("email", "")).strip().lower()
     parsed = urlsplit(url)
-    if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
+    if (url != PUBLIC_SERVER and parsed.scheme != "https") or not parsed.hostname or parsed.username or parsed.query or parsed.fragment:
         raise ValueError("请填写 HTTPS 服务器地址")
     with _sync_lock:
         cfg = get_config()
@@ -448,7 +452,7 @@ def email_auth(data: dict, action: str) -> None:
         if cfg["server_url"] and cfg["server_url"] != url:
             raise ValueError("请使用已配置的运营后台地址")
         payload = {"email": addr}
-        headers = {}
+        headers = devices.login_headers()
         if action == "login":
             payload.update(client_id=cfg["client_id"], code=str(data.get("code", "")))
             if cfg["enrolled"] and cfg["server_url"] == url:
@@ -466,7 +470,8 @@ def email_auth(data: dict, action: str) -> None:
             raise ValueError(messages.get(result.get("error"), "邮箱验证失败，请稍后再试"))
         if action == "login":
             # 原有的同步授权和待发队列保持不变。
-            _set_token(cfg["client_id"], result["token"])
+            devices.lock()
+            _set_token(cfg["client_id"], result["token"], url)
             db.set_setting("ops_server_url", url)
             db.set_setting("ops_user_id", result["user_id"])
             db.set_setting("ops_email", addr)

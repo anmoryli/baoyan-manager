@@ -30,6 +30,8 @@ def data_dir() -> Path:
 def app():
     application = create_app(start_services=False, auto_backup=False)
     application.config["TESTING"] = True
+    # 老业务测试使用已授权设备，设备门禁测试单独走真实验签。
+    application.extensions["device_check"] = lambda: True
     yield application
 
 

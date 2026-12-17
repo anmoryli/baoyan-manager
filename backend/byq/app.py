@@ -5,11 +5,11 @@ import threading
 import time
 from pathlib import Path
 
-from flask import Flask, jsonify, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory
 
 from . import config, db
 from .api import ai_api, applications_api, core, materials_api, notices_api, privacy_api, schedule_api
-from .services import backup, notices, reminders
+from .services import backup, devices, notices, reminders, sync
 
 
 def _background_maintenance(app: Flask) -> None:
@@ -18,6 +18,9 @@ def _background_maintenance(app: Flask) -> None:
     def loop() -> None:
         time.sleep(25)
         while True:
+            if not devices.allowed():
+                time.sleep(15)
+                continue
             try:
                 interval = float(db.get_setting("refresh_interval_hours", 1 / 12) or 1 / 12)
                 last = db.get_setting("notices_last_refresh", "") or ""
@@ -59,6 +62,25 @@ def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
     for bp in (core.bp, notices_api.bp, materials_api.bp, applications_api.bp, schedule_api.bp, ai_api.bp, privacy_api.bp):
         app.register_blueprint(bp)
 
+    # 桌面外壳需要探活，登录和设备管理在锁定时也能使用。
+    app.extensions["device_check"] = devices.allowed
+    public = {"/api/health", "/api/privacy/activate", "/api/privacy/email/login", "/api/privacy/email/send",
+              "/api/devices/status", "/api/devices/bind", "/api/devices/unbind"}
+
+    @app.before_request
+    def require_device():
+        if not request.path.startswith("/api/"):
+            return None
+        if request.path in public:
+            if request.path.startswith("/api/privacy/") and not app.testing:
+                data = request.get_json(silent=True)
+                if not isinstance(data, dict) or data.get("server_url", sync.PUBLIC_SERVER) != sync.PUBLIC_SERVER:
+                    return jsonify(ok=False, error="请使用指定的登录服务器"), 400
+            return None
+        if not app.extensions["device_check"]():
+            return jsonify(ok=False, code="device_required", error="请先登录并通过设备验证"), 403
+        return None
+
     static_dir = Path(config.STATIC_DIR)
 
     @app.get("/")
@@ -83,5 +105,9 @@ def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
         reminders.start_service()
         _background_maintenance(app)
         if auto_backup and db.get_setting("auto_backup", True):
-            threading.Thread(target=backup.auto_backup, name="byq-backup", daemon=True).start()
+            def after_login():
+                while not devices.allowed():
+                    time.sleep(5)
+                backup.auto_backup()
+            threading.Thread(target=after_login, name="byq-backup", daemon=True).start()
     return app
