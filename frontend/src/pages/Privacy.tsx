@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, FolderDown, HardDrive, RefreshCw, Send, Server, ShieldCheck, Trash2 } from 'lucide-react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { AlertTriangle, FolderDown, HardDrive, RefreshCw, ShieldCheck, Trash2 } from 'lucide-react'
+import { DeviceList } from '../components/DeviceGate'
 import { api } from '../lib/api'
 import { useApp } from '../state'
 import { hasShell, saveFile } from '../lib/bridge'
 import { cx, fmtAgo, fmtDateTime, fmtSize } from '../lib/format'
-import { Callout, Confirm, Empty, Field, Loading, Switch, Tag, useToast } from '../components/ui'
+import { Callout, Confirm, Empty, Loading, Switch, Tag, useToast } from '../components/ui'
 
 type Overview = {
   consents: { profile?: boolean; ai_chat?: boolean }
@@ -73,141 +74,6 @@ function profileValue(v: any): string {
   if (Array.isArray(v)) return v.length ? v.join('、') : '未填写'
   if (v === null || v === undefined || v === '') return '未填写'
   return String(v)
-}
-
-type LoginProps = { config: Overview['config']; reload: () => Promise<void> }
-
-function Activation({ config, reload }: LoginProps) {
-  const { push: notify } = useToast()
-  const [server, setServer] = useState(config.server_url || 'http://175.24.205.213')
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState(false)
-
-  async function activate(event: React.FormEvent) {
-    event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    try {
-      await api('/api/privacy/activate', { method: 'POST', body: { server_url: server.trim(), code: code.trim() } })
-      setCode('')
-      await reload()
-      notify('本机激活成功', 'ok')
-    } catch (error: any) {
-      notify(error.message, 'err')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div className="card">
-      <div className="card-title">
-        <Server size={15} /><span className="grow">设备激活</span>
-        <Tag tone={config.enrolled ? 'ok' : ''}>{config.enrolled ? '已接入' : '未接入'}</Tag>
-      </div>
-      <p className="small muted">核对服务器地址后，输入管理员提供的一次性激活码。重新激活会更新本机登录凭据，保留现有同步授权。</p>
-      {server.trim().startsWith('http://') && (
-        <p className="small" style={{ color: 'var(--err)' }}>此地址使用 HTTP，激活码、设备令牌、提问和同步数据以明文传输。请勿发送敏感信息。</p>
-      )}
-      <form onSubmit={activate} className="grid-2">
-        <Field label="服务器地址">
-          <input className="input" aria-label="激活服务器地址" type="url" required readOnly={busy || !!config.email}
-            value={server} onChange={e => { setServer(e.target.value); setCode('') }} />
-        </Field>
-        <Field label="一次性激活码">
-          <div className="row">
-            <input className="input" aria-label="一次性激活码" type="password" autoComplete="off" required readOnly={busy}
-              value={code} onChange={e => setCode(e.target.value)} placeholder="输入或粘贴激活码" />
-            <button type="submit" className="btn primary" disabled={busy || !code.trim()}>
-              {busy ? '正在激活…' : config.enrolled ? '重新激活' : '激活本机'}
-            </button>
-          </div>
-        </Field>
-      </form>
-      <details style={{ marginTop: 14 }}>
-        <summary className="small muted" style={{ cursor: 'pointer' }}>使用邮箱登录</summary>
-        <EmailLogin config={config} reload={reload} />
-      </details>
-    </div>
-  )
-}
-
-function EmailLogin({ config, reload }: LoginProps) {
-  const { push: notify } = useToast()
-  const [server, setServer] = useState(config.server_url || '')
-  const [email, setEmail] = useState(config.email || '')
-  const [code, setCode] = useState('')
-  const [busy, setBusy] = useState<'send' | 'login' | null>(null)
-  const [seconds, setSeconds] = useState(0)
-  const codeField = useRef<HTMLInputElement>(null)
-
-  // 按实际时间计算，窗口最小化后再打开也能显示正确的剩余秒数。
-  const retryAt = useRef(0)
-  const waiting = seconds > 0
-  useEffect(() => {
-    if (!waiting) return
-    const timer = window.setInterval(() => setSeconds(Math.max(0, Math.ceil((retryAt.current - Date.now()) / 1000))), 1000)
-    return () => window.clearInterval(timer)
-  }, [waiting])
-
-  async function submit(action: 'send' | 'login') {
-    if (busy || (action === 'send' && waiting)) return
-    setBusy(action)
-    try {
-      await api('/api/privacy/email/' + action, {
-        method: 'POST', body: { server_url: server.trim(), email: email.trim(), code: action === 'login' ? code : '' },
-      })
-      setCode('')
-      if (action === 'send') {
-        retryAt.current = Date.now() + 60000
-        setSeconds(60)
-        notify('验证码已发送，请查看邮箱', 'ok')
-        codeField.current?.focus()
-      } else {
-        notify('邮箱登录成功', 'ok')
-        await reload()
-      }
-    } catch (e: any) {
-      notify(e.message, 'err')
-    } finally {
-      setBusy(null)
-    }
-  }
-
-  return (
-    <form className="card" onSubmit={(event) => { event.preventDefault(); void submit('login') }}>
-      <div className="card-title">
-        <Server size={15} /><span className="grow">邮箱登录</span>
-        {config.email && <Tag tone="ok">本机已绑定邮箱</Tag>}
-      </div>
-      <p className="small muted">首次登录自动注册。本机绑定后只能用同一邮箱登录。在其他设备登录后，原设备会下线。登录会保留下方的同步授权设置。</p>
-      <div className="grid-2">
-        <Field label="服务器地址">
-          <input className="input" aria-label="服务器地址" type="url" required placeholder="https://…" value={server}
-            readOnly={!!busy || !!config.email} onChange={e => { setServer(e.target.value); setCode('') }} />
-        </Field>
-        <Field label="邮箱">
-          <input className="input" aria-label="邮箱" type="email" autoComplete="email" required placeholder="输入接收验证码的邮箱" value={email}
-            readOnly={!!busy || !!config.email} onChange={e => { setEmail(e.target.value); setCode('') }} />
-        </Field>
-      </div>
-      <div className="row wrap" style={{ marginTop: 14 }}>
-        <input ref={codeField} className="input" style={{ flex: '1 1 160px' }} aria-label="邮箱验证码" placeholder="6 位验证码"
-          inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required readOnly={!!busy}
-          value={code} onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-        <button type="button" className="btn" disabled={!!busy || waiting} onClick={e => {
-          // 发码时只校验服务器和邮箱，验证码留到登录时校验。
-          const inputs = e.currentTarget.form!.querySelectorAll<HTMLInputElement>('input[type=url],input[type=email]')
-          if (Array.from(inputs).every(input => input.reportValidity())) void submit('send')
-        }}>
-          <Send size={14} />{busy === 'send' ? '发送中…' : waiting ? seconds + ' 秒后重发' : '发送验证码'}
-        </button>
-        <button type="submit" className="btn primary" disabled={!!busy}>
-          {busy === 'login' ? '登录中…' : config.email ? '重新登录' : '登录并绑定本机'}
-        </button>
-      </div>
-    </form>
-  )
 }
 
 export default function Privacy() {
@@ -386,7 +252,7 @@ export default function Privacy() {
       <div className="page-head">
         <div className="grow">
           <h1>数据与隐私</h1>
-          <div className="page-desc">默认只在本机工作。是否同步、同步哪些字段，由你在这里逐项决定。</div>
+          <div className="page-desc">设备验证需要联网。档案、申请与对话是否同步，由你逐项决定。</div>
         </div>
         <div className="page-actions">
           <button className="btn" onClick={() => { load(); loadBackups() }}>
@@ -395,7 +261,7 @@ export default function Privacy() {
         </div>
       </div>
 
-      <Activation key={JSON.stringify([data.config.server_url, data.config.email])} config={data.config} reload={load} />
+      <DeviceList />
 
       {/* ---- 用途说明 ---- */}
       <div className="card">
@@ -403,7 +269,7 @@ export default function Privacy() {
           <ShieldCheck size={15} /> 同步的数据只用于改进产品
         </div>
         <p style={{ marginBottom: 0 }}>
-          同步的数据只用于改进产品：了解哪些专业和院校方向更常被申请、问答功能在哪些环节最有帮助。你不授权，程序就只在本机工作。
+          同步的数据只用于改进产品：了解哪些专业和院校方向更常被申请、问答功能在哪些环节最有帮助。只有授权后才会同步相应内容。
         </p>
       </div>
 
@@ -448,7 +314,7 @@ export default function Privacy() {
           <Tag tone={data.pending_count > 0 ? 'accent' : ''}>待传记录 {data.pending_count} 条</Tag>
         </div>
         {data.pending_count === 0 && !consentsOn ? (
-          <Callout tone="plain">两个授权都处于关闭状态，没有任何待传内容，程序不会上传任何数据。</Callout>
+          <Callout tone="plain">两个授权都处于关闭状态，没有任何待传内容，档案、申请和对话均未授权同步。</Callout>
         ) : data.pending_count === 0 ? (
           <Callout tone="plain">目前没有待传记录。</Callout>
         ) : null}

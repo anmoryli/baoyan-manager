@@ -15,6 +15,7 @@ import Schedule from './pages/Schedule'
 import AiAdvisor from './pages/AiAdvisor'
 import Manual from './pages/Manual'
 import Privacy from './pages/Privacy'
+import { DeviceGate } from './components/DeviceGate'
 import About from './pages/About'
 
 function Shell() {
@@ -60,13 +61,15 @@ export default function App() {
   return (
     <ErrorBoundary>
       <ToastProvider>
-        <AppStateProvider>
-          <PanelProvider>
-            <HashRouter>
-              <Shell />
-            </HashRouter>
-          </PanelProvider>
-        </AppStateProvider>
+        <DeviceGate>
+          <AppStateProvider>
+            <PanelProvider>
+              <HashRouter>
+                <Shell />
+              </HashRouter>
+            </PanelProvider>
+          </AppStateProvider>
+        </DeviceGate>
       </ToastProvider>
     </ErrorBoundary>
   )
