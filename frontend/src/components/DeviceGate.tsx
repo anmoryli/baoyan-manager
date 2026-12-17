@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { Monitor, RefreshCw, Send, Server, ShieldCheck } from 'lucide-react'
+import { Monitor, RefreshCw, Send, Server } from 'lucide-react'
 import { api } from '../lib/api'
 import { fmtDateTime } from '../lib/format'
 import { Callout, Confirm, Field, Loading, Tag, useToast } from './ui'
@@ -44,7 +44,6 @@ function Activation({ config, reload }: LoginProps) {
         <Server size={15} /><span className="grow">设备激活</span>
         <Tag tone={config.enrolled ? 'ok' : ''}>{config.enrolled ? '已接入' : '未接入'}</Tag>
       </div>
-      <p className="small muted">输入管理员提供的一次性激活码，登录后自动尝试绑定本机。</p>
       <form onSubmit={activate}>
         <Field label="一次性激活码">
           <div className="row">
@@ -56,6 +55,7 @@ function Activation({ config, reload }: LoginProps) {
           </div>
         </Field>
       </form>
+      <p className="small muted">登录后会绑定这台电脑，每个账号最多绑定 2 台。</p>
       <details style={{ marginTop: 14 }}>
         <summary className="small muted" style={{ cursor: 'pointer' }}>使用邮箱登录</summary>
         <EmailLogin config={config} reload={reload} />
@@ -241,12 +241,7 @@ export function DeviceGate({ children }: { children: React.ReactNode }) {
               </button>
             </div>
             <div className="stack">
-              {status.message && <div role="status"><Callout tone={status.state === 'offline' ? 'err' : 'info'}>{status.message}</Callout></div>}
-              <div className="card">
-                <div className="card-title"><ShieldCheck size={16} /> 登录前请确认</div>
-                <p>为核验设备绑定，客户端会提交设备公钥，并用服务器公钥加密上传网卡的完整永久 MAC 地址。完整地址仅管理员可见，设备列表显示掩码。</p>
-                <p className="small" style={{ color: 'var(--err)', marginBottom: 0 }}>服务器 {SERVER} 使用 HTTP。激活码、验证码、登录令牌和业务数据有被截获或篡改的风险。请仅在可信网络中使用。</p>
-              </div>
+              {status.state !== 'login' && status.message && <div role="status"><Callout tone={status.state === 'offline' ? 'err' : 'info'}>{status.message}</Callout></div>}
               {status.config.enrolled && status.state !== 'offline' && <DeviceList />}
               <Activation key={status.config.user_id} config={status.config} reload={() => run('bind')} />
             </div>
