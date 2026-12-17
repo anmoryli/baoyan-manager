@@ -31,7 +31,7 @@ def _background_maintenance(app: Flask) -> None:
                 if stale and job.get("status") != "running" and db.get_setting("auto_refresh", True):
                     db.set_setting("refresh_job", {"status": "running", "started_at": db.now_iso(), "auto": True})
                     try:
-                        result = notices.refresh_all(only_enabled=True)
+                        result = notices.refresh_desktop(only_enabled=True)
                         result["status"] = "done"
                     except Exception as e:  # noqa: BLE001
                         result = {"status": "error", "error": f"{type(e).__name__}: {e}", "finished_at": db.now_iso()}

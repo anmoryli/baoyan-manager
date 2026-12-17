@@ -429,7 +429,7 @@ def find_superseded(parsed: dict, url: str) -> int | None:
     return best["id"] if best and best_s >= 0.45 else None
 
 
-def upsert_notice(source: dict, item: dict, detail: dict | None) -> tuple[int, str]:
+def upsert_notice(source: dict, item: dict, detail: dict | None, *, remote=False) -> tuple[int, str]:
     """返回 (notice_id, action)。action: new / updated / unchanged / duplicate。"""
     url = scraper.norm_url(item["url"])
     existing = db.q1("SELECT * FROM notices WHERE url=?", (url,))
@@ -438,7 +438,7 @@ def upsert_notice(source: dict, item: dict, detail: dict | None) -> tuple[int, s
         if not existing["is_aggregator"] or source.get("kind") == "aggregator":
             return existing["id"], "unchanged"
         db.execute("UPDATE notices SET source_id=?, is_aggregator=0 WHERE id=?", (source["id"], existing["id"]))
-    text = (detail or {}).get("text", "")
+    text = existing["raw_text"] if remote and existing else (detail or {}).get("text", "")
     published = item.get("date") or (detail or {}).get("date")
     overrides = {k: item[k] for k in ("school", "college", "stage", "region", "year") if item.get(k)}
     parsed = parse_notice(item["title"], text, (detail or {}).get("links", []), source, published, url, overrides)
@@ -449,6 +449,18 @@ def upsert_notice(source: dict, item: dict, detail: dict | None) -> tuple[int, s
         parsed["body_note"] = "未能提取到正文，请打开原文查看"
     else:
         parsed["body_note"] = ""
+    if remote:
+        # 服务端只发摘要，本机已经抓到的正文、附件入口和提取结果继续保留。
+        for key in ("apply_start", "apply_end", "program", "stage", "year"):
+            if key in item:
+                parsed[key] = item[key]
+        parsed["relevant"] = True
+        parsed["content_hash"] = hashlib.sha256(db.jdumps(item).encode()).hexdigest()
+        if existing:
+            for key in ("entry_url", "summary", "body_note", "deadline_time_note"):
+                parsed[key] = existing[key]
+            for key in ("materials", "conditions", "disciplines"):
+                parsed[key] = db.jloads(existing[key], [])
     now = db.now_iso()
     if existing:
         if existing["source_id"] == source["id"] and parsed["content_hash"] == existing.get("content_hash") and item["title"] == existing["title"]:
@@ -585,6 +597,17 @@ def refresh_source(source: dict, max_details: int = 12) -> dict:
 
 
 _refresh_workers = ThreadPoolExecutor(max_workers=5, thread_name_prefix="notice")
+
+
+def refresh_desktop(only_enabled=True, source_ids=None, max_details=12) -> dict:
+    """学生端整轮刷新可用服务器，单独选中的栏目仍直接访问原站。"""
+    import os
+    from .notice_feed import pull
+
+    server = os.getenv("BYQ_NOTICE_SERVER", "").strip().rstrip("/")
+    if server and not source_ids:
+        return pull(server)
+    return refresh_all(only_enabled, source_ids, max_details)
 
 
 def refresh_all(only_enabled: bool = True, source_ids: list[str] | None = None, max_details: int = 12) -> dict:

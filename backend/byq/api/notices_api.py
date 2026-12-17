@@ -212,7 +212,7 @@ def remove_source(source_id: str):
 
 def _refresh_job(source_ids: list[str] | None, max_details: int) -> None:
     try:
-        result = svc.refresh_all(only_enabled=not source_ids, source_ids=source_ids, max_details=max_details)
+        result = svc.refresh_desktop(only_enabled=not source_ids, source_ids=source_ids, max_details=max_details)
         result["status"] = "done"
     except Exception as e:  # noqa: BLE001
         result = {"status": "error", "error": f"{type(e).__name__}: {e}", "finished_at": db.now_iso()}
