@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import smtplib
+import ssl
 import threading
 import time
 from datetime import datetime, timedelta
@@ -90,12 +91,13 @@ def send_mail(subject: str, body: str) -> None:
     msg.set_content(body)
     host, port, sec = s["host"], int(s["port"] or 465), s.get("security") or "ssl"
     if sec == "ssl":
-        server: Any = smtplib.SMTP_SSL(host, port, timeout=25)
+        # 先核对服务器证书，再发送邮箱授权码。
+        server: Any = smtplib.SMTP_SSL(host, port, timeout=25, context=ssl.create_default_context())
     else:
         server = smtplib.SMTP(host, port, timeout=25)
     try:
         if sec == "starttls":
-            server.starttls()
+            server.starttls(context=ssl.create_default_context())
         server.login(s["username"], s["password"])
         server.send_message(msg)
     finally:
