@@ -1,0 +1,53 @@
+﻿name: 测试和交付
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 编译学生端
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+      - name: 验证运营后台
+        working-directory: ops-backend
+        run: |
+          python -m pip install -r requirements-dev.txt
+          python -m pytest -q
+      - name: 验证学生端与后台联调
+        working-directory: backend
+        run: |
+          python -m pip install -r requirements-win.txt
+          python -m pytest -q
+      - name: 校验部署配置并构建镜像
+        working-directory: ops-backend
+        env:
+          BYQ_OPS_ENROLL_KEY: ci-placeholder
+          BYQ_OPS_ADMIN_PASSWORD: ci-placeholder
+          BYQ_OPS_SECRET_KEY: ci-placeholder
+          COMPOSE_PROJECT_NAME: baoyan
+        run: |
+          docker compose config --quiet
+          docker compose build
+          docker compose run --rm --no-deps collector python -c 'from byq import collector, config; from byq.services import national; collector.prepare(); collector.publish(config.DATA_DIR, [])'
+          docker compose run --rm --no-deps app python -c 'from pathlib import Path; assert Path("/data/collector/coverage.json").is_file()'
+          if [ "$GITHUB_REF" = refs/heads/main ]; then
+            docker save baoyan-app baoyan-collector | gzip > ../server-images.tar.gz
+          fi
+      - name: 交付主分支服务器镜像
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-images
+          path: server-images.tar.gz
+          if-no-files-found: error
