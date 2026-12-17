@@ -16,6 +16,11 @@ import { useApp } from '../state'
 type Tab = 'list' | 'sources' | 'changes'
 
 type Meta = {
+  national: {
+    enabled: boolean; checked: number; discovered: number; failed: number; cycles: number
+    last_school: string; updated_at: string; topic_updated: string; topic_error: boolean
+    directory_error: boolean; total: number; schools: number; last_id: number | null
+  }
   regions: string[]
   schools: string[]
   disciplines: string[]
@@ -1201,6 +1206,7 @@ export default function Notices() {
   const [tick, setTick] = useState(0)
   const [changesTick, setChangesTick] = useState(0)
   const [metaTick, setMetaTick] = useState(0)
+  const libraryVersion = useRef('')
   const shownKey = useRef('')
   const changesShown = useRef(false)
 
@@ -1283,7 +1289,15 @@ export default function Notices() {
     let cancelled = false
     api<Meta>('/api/notices/meta')
       .then((r) => {
-        if (!cancelled) setMeta(r)
+        if (cancelled) return
+        setMeta(r)
+        // 保留当前筛选条件和页码，后台有新公告或官网刷新完成再重查列表。
+        const version = [r.last_refresh, r.national?.last_id, r.national?.total, r.national?.topic_updated].join('|')
+        if (libraryVersion.current && libraryVersion.current !== version) {
+          reloadList()
+          reloadChanges()
+        }
+        libraryVersion.current = version
       })
       .catch(() => {
         /* 筛选项载入失败不阻塞列表 */
@@ -1291,7 +1305,17 @@ export default function Notices() {
     return () => {
       cancelled = true
     }
-  }, [metaTick])
+  }, [metaTick, reloadList, reloadChanges])
+
+  useEffect(() => {
+    const update = () => { if (!document.hidden) reloadMeta() }
+    const timer = window.setInterval(update, 15000)
+    document.addEventListener('visibilitychange', update)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', update)
+    }
+  }, [reloadMeta])
 
   useEffect(() => {
     let cancelled = false
@@ -1390,12 +1414,32 @@ export default function Notices() {
       <div className="page-head">
         <div className="grow">
           <h1>保研通知</h1>
-          <div className="page-desc">通知来自各高校研究生院与学院官网；招生条件、材料要求和截止时间以官方原文为准。</div>
+          <div className="page-desc">持续更新研招网和学校官网通知，报名条件、材料和截止时间以原文为准。</div>
         </div>
         <div className="page-actions">
-          {meta?.last_refresh && <span className="small dim nowrap">上次刷新 {fmtAgo(meta.last_refresh)}</span>}
+          {meta?.last_refresh && <span className="small dim nowrap">官网刷新 {fmtAgo(meta.last_refresh)}</span>}
         </div>
       </div>
+
+      {meta?.national && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap' }}>
+            <strong>全国采集</strong>
+            <Tag tone={meta.national.enabled ? 'ok' : undefined}>{meta.national.enabled ? '自动更新' : '已暂停'}</Tag>
+            <span>研招网已检查 <b>{meta.national.checked}</b> 家，已发现 {meta.national.discovered} 家招生单位</span>
+            <span className="grow" />
+            <span>本机已有 <b>{meta.national.schools}</b> 所高校的通知</span>
+          </div>
+          <div className="small muted" style={{ marginTop: 8 }}>
+            {meta.national.last_school ? '最近检查 ' + meta.national.last_school + ' · ' + fmtAgo(meta.national.updated_at) : '等待首次检查'}
+            {' · 已轮查 '}{meta.national.cycles} 轮
+            {' · 推免专栏 '}{meta.national.topic_updated ? fmtAgo(meta.national.topic_updated) : '等待刷新'}
+            {meta.national.failed > 0 && <span style={{ color: 'var(--err)' }}> · {meta.national.failed} 家访问失败，稍后重试</span>}
+            {meta.national.directory_error && ' · 招生单位目录等待重试'}
+            {meta.national.topic_error && ' · 推免专栏等待重试'}
+          </div>
+        </div>
+      )}
 
       <Tabs
         tabs={[

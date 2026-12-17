@@ -9,7 +9,7 @@ from flask import request
 
 from .. import db
 from ..services import applications as app_svc
-from ..services import notices as svc
+from ..services import desktop_notices, notices as svc
 from ..services import schedule
 from .common import ApiError, body, handle_errors, make_blueprint, ok, query_bool
 
@@ -26,6 +26,7 @@ def meta():
     years = [r["year"] for r in db.q("SELECT DISTINCT year FROM notices WHERE year IS NOT NULL ORDER BY year DESC")]
     return ok(
         {
+            "national": desktop_notices.progress(),
             "regions": regions,
             "schools": schools,
             "years": years,
