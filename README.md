@@ -15,9 +15,13 @@
 - 档案标题显示已填字段数量。AI 输入框固定在对话区底部，按 Enter 发送，Shift + Enter 换行。
 - 上翻阅读时点“回到最新”可继续跟随回答。重新打开生成中的对话会接着显示新内容。
 
+## 设备验证与发布
+
+先按[服务端设备绑定开发提示词](docs/服务端设备绑定开发提示词.md)部署服务端接口。核对服务器提供的公钥校验值，将 device-server.pem 放到 backend/byq/data/ 后重新打包。仅联调时可由管理员安装到 C:\ProgramData\BaoyanManager\device-server.pem。缺少公钥或服务端设备接口时，新版仅允许进入登录和设备管理界面。
+
 ## 邮箱登录和服务器功能
 
-在「数据与隐私 → 设备激活」输入管理员提供的一次性激活码。默认公网地址为 `http://175.24.205.213`，使用 80 端口。HTTP 明文传输激活码、令牌、对话和同步数据，部署 HTTPS 后可填写安全地址。学生只需运行 EXE。详见[桌面端激活和模型选择](docs/桌面端激活.md)。
+启动后按提示激活或用邮箱登录，联网验证设备后进入工作区。每个账号最多两台设备，每台设备同时归属一个账号。在「数据与隐私 → 已绑定设备」自助解绑。默认公网地址为 `http://175.24.205.213`，使用 80 端口。HTTP 明文传输激活码、令牌、对话和同步数据，部署 HTTPS 后需更新发行包的服务地址。学生只需运行 EXE。详见[桌面端激活和模型选择](docs/桌面端激活.md)。
 
 - [服务器部署与凭据配置](ops-backend/README.md)说明如何一起启动后台、采集服务和 HTTPS 入口。
 - [通知采集](docs/通知采集.md)和[通知同步](docs/通知同步.md)说明如何从研招网和学校官网采集、查看覆盖报告，以及如何设置 BYQ_NOTICE_SERVER。
@@ -62,7 +66,7 @@ backend/.venv/bin/python build/manual/make_manual.py
 ## 测试
 
 ```bash
-cd backend && .venv/bin/python -m pytest tests -q      # 后端 42 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
+cd backend && .venv/bin/python -m pytest tests -q      # 后端 53 项（含两校两院两方向、页码 5→3、流式/取消/重连、同步脱敏）
 cd ops-backend && .venv/bin/python -m pytest -q        # 运营后台 151 项
 BYQ_DATA_DIR=/tmp/x backend/.venv/bin/python -m byq --selftest   # 打包后的自检
 ```
