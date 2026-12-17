@@ -50,7 +50,7 @@
     <table>
       <thead><tr>
         <th>学校</th><th>省份</th><th>层次</th><th>覆盖状态</th>
-        <th class="num">正常入口 / 总数</th><th class="num">官网通知</th><th class="num">研招网通知</th><th class="num">聚合站通知</th>
+        <th class="num">正常入口 / 总数</th><th class="num">官网通知</th><th class="num">研招网通知</th><th>研招网检查状态</th><th class="num">聚合站通知</th>
       </tr></thead>
       <tbody>
         {% for row in schools %}
@@ -59,7 +59,8 @@
           <td>{{ row.region }}</td><td>{{ row.level }}</td>
           <td><span class="badge {{ 'badge-ok' if row.state == 'ok' else 'badge-danger' if row.state == 'missing' else 'badge-muted' }}">{{ states[row.state] }}</span></td>
           <td class="num">{{ row.ok }} / {{ row.direct }}</td>
-          <td class="num">{{ row.official }}</td><td class="num">{{ row.national }}</td><td class="num">{{ row.aggregated }}</td>
+          <td class="num">{{ row.official }}</td><td class="num">{{ row.national }}</td>
+          <td>{{ row.catalog_status | default("待检查") }}</td><td class="num">{{ row.aggregated }}</td>
         </tr>
         {% endfor %}
       </tbody>

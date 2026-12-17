@@ -33,9 +33,11 @@ def test_notice_access_and_missing_report(client, app):
 
 def test_notice_coverage(client, app):
     login(client)
-    _report(app, [_school("甲大学", direct=2, official=10), _school("乙大学", national=2),
+    _report(app, [_school("甲大学", direct=2, official=10), _school("乙大学", national=2, catalog_status="已检查"),
                   _school("丙大学", aggregated=3), _school("丁大学", region="四川"),
                   _school("戊大学", direct=2, ok=1), _school("己大学", direct=1, ok=1)])
+    page = client.get("/admin/notices").text
+    assert "已检查" in page and "待检查" in page
     response = client.get("/admin/notices?status=missing").text
     assert "丁大学" in response and "乙大学" not in response and "丙大学" not in response
     assert "请求超时" in response and "2026-12-15 11:00:00" in response
