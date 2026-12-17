@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-import stat
+from conftest import check_private_file
 from pathlib import Path
 
 import pytest
@@ -19,6 +19,12 @@ from app.netutil import ip_prefix
 from app.timeutil import to_beijing
 
 
+def migration_versions():
+    # 用实际迁移清单检查漏跑和重复执行。
+    paths = (Path(__file__).parents[1] / "app/migrations").glob("*.sql")
+    return sorted(int(p.name.split("_")[0]) for p in paths)
+
+
 # -- database ---------------------------------------------------------------
 def test_migrations_are_applied_and_idempotent(app, db_path):
     conn = connect(db_path)
@@ -27,7 +33,7 @@ def test_migrations_are_applied_and_idempotent(app, db_path):
     finally:
         conn.close()
     versions = fetch_all(db_path, "SELECT version, name FROM schema_migrations ORDER BY version")
-    assert [row[0] for row in versions] == [1, 2]
+    assert [row[0] for row in versions] == migration_versions()
     tables = {row[0] for row in fetch_all(db_path, "SELECT name FROM sqlite_master WHERE type = 'table'")}
     assert {
         "users",
@@ -78,7 +84,7 @@ def test_concurrent_startups_are_safe(tmp_path):
     assert errors == []
     db_path = tmp_path / "instance" / "ops.db"
     assert fetch_all(db_path, "SELECT COUNT(*) FROM admin_users") == [(1,)]
-    assert fetch_all(db_path, "SELECT COUNT(*) FROM schema_migrations") == [(2,)]
+    assert fetch_all(db_path, "SELECT COUNT(*) FROM schema_migrations") == [(len(migration_versions()),)]
 
 
 def test_foreign_keys_are_enforced(app, db_path):
@@ -119,8 +125,8 @@ def test_bootstrap_creates_credentials_when_env_is_missing(tmp_path, capsys):
     assert len(password) >= 16
     assert password in printed  # printed to stdout exactly once
     assert password in dev_path.read_text(encoding="utf-8")
-    assert stat.S_IMODE(bootstrap_path.stat().st_mode) == 0o600
-    assert stat.S_IMODE(dev_path.stat().st_mode) == 0o600
+    check_private_file(bootstrap_path)
+    check_private_file(dev_path)
 
     assert login(app.test_client(), ADMIN_USER, password).status_code == 302
     assert login(app.test_client(), ADMIN_USER, "wrong").status_code == 401
@@ -140,7 +146,7 @@ def test_env_password_overrides_bootstrap_file(tmp_path, capsys):
 
     env["BYQ_OPS_ADMIN_PASSWORD"] = "from-env-password"
     app = create_app(env=env)
-    bootstrap_password = json.loads((tmp_path / "instance" / "bootstrap_admin.json").read_text())["password"]
+    bootstrap_password = json.loads((tmp_path / "instance" / "bootstrap_admin.json").read_text(encoding="utf-8"))["password"]
     assert login(app.test_client(), ADMIN_USER, "from-env-password").status_code == 302
     assert login(app.test_client(), ADMIN_USER, bootstrap_password).status_code == 401
 
@@ -151,7 +157,7 @@ def test_secret_key_is_persisted_when_not_configured(tmp_path):
     first = create_app(env=env)
     key_file = tmp_path / "instance" / "secret_key"
     assert key_file.read_text(encoding="utf-8").strip() == first.config["SECRET_KEY"]
-    assert stat.S_IMODE(key_file.stat().st_mode) == 0o600
+    check_private_file(key_file)
     second = create_app(env=env)
     assert second.config["SECRET_KEY"] == first.config["SECRET_KEY"]
 

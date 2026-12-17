@@ -6,7 +6,7 @@ import ipaddress
 import json
 import socket
 import ssl
-import stat
+from conftest import check_private_file
 import threading
 import urllib.error
 import urllib.request
@@ -34,8 +34,8 @@ def test_tls_material_is_created_reused_and_renewable(tmp_path):
     assert cert_path == instance / "local-server.pem"
     assert key_path == instance / "local-server.key"
     assert ca_path.is_file()
-    assert stat.S_IMODE(key_path.stat().st_mode) == 0o600
-    assert stat.S_IMODE((instance / "local-ca.key").stat().st_mode) == 0o600
+    check_private_file(key_path)
+    check_private_file((instance / "local-ca.key"))
 
     leaf = _load(cert_path)
     ca = _load(ca_path)

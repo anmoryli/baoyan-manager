@@ -193,3 +193,16 @@ def admin(client):
     response = login(client)
     assert response.status_code == 302, response.get_data(as_text=True)
     return client
+
+
+def check_private_file(path):
+    import os
+    import stat
+
+    assert path.is_file()
+    # Windows 的 stat 只反映只读标志，POSIX 系统逐位检查权限。
+    mode = stat.S_IMODE(path.stat().st_mode)
+    if os.name == "nt":
+        assert mode & stat.S_IRUSR and mode & stat.S_IWUSR
+    else:
+        assert mode == 0o600
