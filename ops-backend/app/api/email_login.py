@@ -32,18 +32,23 @@ def _email(data):
     return addr.lower()
 
 
-def deliver(addr, code):
+def mail_account():
     # 生产环境由容器挂载密钥，Windows 本机用系统凭据管理器。
     sender = os.environ.get("BYQ_SMTP_USER", "")
-    if not sender:
-        raise ApiError("mail_unconfigured", 503)
     if os.name == "nt":
         import keyring
-        password = keyring.get_password("baoyan-quanliucheng", "smtp:" + sender)
+        service = "baoyan-quanliucheng"
+        sender = sender or keyring.get_password(service, "ops-smtp-user")
+        password = sender and keyring.get_password(service, "smtp:" + sender)
     else:
-        password = Path("/run/secrets/smtp_password").read_text("utf8").strip()
+        password = sender and Path("/run/secrets/smtp_password").read_text("utf8").strip()
     if not password:
         raise ApiError("mail_unconfigured", 503)
+    return sender, password
+
+
+def deliver(addr, code):
+    sender, password = mail_account()
     message = EmailMessage()
     message["From"], message["To"] = sender, addr
     message["Subject"] = "保研全流程管理 · 登录验证码"

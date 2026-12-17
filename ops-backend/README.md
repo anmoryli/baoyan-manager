@@ -193,6 +193,8 @@ python3 -c "import secrets; print(secrets.token_hex(32))"        # 会话密钥
 
 在 .env 中按需设置 BYQ_OPS_AI_KEY 和 BYQ_SMTP_USER。模型加密密钥需长期保留。QQ 邮箱授权码单独保存在本机 instance/secrets/smtp_password，文件只写授权码，允许容器用户 UID 10001 读取。该目录只读挂载到 /run/secrets，请只放此服务所需的凭据。修改配置后重新执行 docker compose up -d --force-recreate app。
 
+Windows 本机运行时使用项目已有的 keyring 读取 Windows 凭据。服务名称为 baoyan-quanliucheng，ops-smtp-user 保存发件邮箱，smtp:加完整邮箱地址对应 QQ 授权码。BYQ_SMTP_USER 优先于本机保存的发件邮箱。学生登录需要 HTTPS 服务地址，start-admin.cmd 提供的 HTTP 页面供本机管理使用。
+
 ## 自动测试与交付
 
 GitHub Actions 在推送、合并请求或手动触发时编译前端，运行两套后端测试，构建镜像并检查采集结果能否被后台读取。主分支通过后可下载 server-images，解压后执行 docker load -i server-images.tar.gz，再在 ops-backend 目录执行 docker compose -p baoyan up -d --no-build。已有部署请沿用原 Compose 项目名及数据卷，可直接用上方源码构建命令更新。
