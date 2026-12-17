@@ -21,6 +21,7 @@ from ..netutil import client_ip, ip_prefix
 from ..timeutil import utc_now_iso
 from .auth import hash_token, require_user
 from .notices import notice_feed
+from . import email_login
 from .errors import ApiError
 from .validation import validate_enroll_payload, validate_sync_payload
 
@@ -111,6 +112,17 @@ def _record_failed_attempt(db: sqlite3.Connection, user: sqlite3.Row, exc: ApiEr
         current_app.logger.info("sync rejected user=%s error=%s", user["user_id"], label)
 
 
+@bp.post("/email/send")
+def send_email_code():
+    return email_login.send_code(_json_body())
+
+
+@bp.post("/email/login")
+def login_by_email():
+    auth = request.headers.get("Authorization", "")
+    return email_login.login(_json_body(), auth.removeprefix("Bearer "))
+
+
 @bp.post("/enroll")
 def enroll():
     limiter = current_app.extensions["enroll_limiter"]
@@ -134,7 +146,9 @@ def enroll():
     db = get_db()
 
     with transaction(db):
-        row = db.execute("SELECT user_id FROM users WHERE client_id = ?", (data.client_id,)).fetchone()
+        row = db.execute("SELECT user_id,email_key FROM users WHERE client_id = ?", (data.client_id,)).fetchone()
+        if row and row["email_key"]:
+            raise ApiError("email_login_required", 403)
         if row is None:
             user_id = _new_user_id(db)
             db.execute(
