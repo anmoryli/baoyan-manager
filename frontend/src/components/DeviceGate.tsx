@@ -174,7 +174,7 @@ export function DeviceList() {
         <button className="btn primary" style={{ marginTop: 14 }} disabled={busy} onClick={() => run('bind')}>绑定本机</button>
       )}
       <Confirm open={!!selected} title={selected?.current ? '解绑本机？' : '解绑这台设备？'} danger confirmText="确认解绑"
-        message={selected?.current ? '解绑后将立即退出工作区，未保存的修改可能丢失。' : '设备 ' + selected?.mac_mask + ' 下次联网验证时将退出工作区。'}
+        message={selected?.current ? '解绑后将退出工作区。本机档案和材料仍会保留，换人使用前请先处理个人资料。' : '设备 ' + selected?.mac_mask + ' 下次联网验证时将退出工作区。'}
         onCancel={() => select(null)} onConfirm={() => { if (selected) void run('unbind', selected); select(null) }} />
     </div>
   )
