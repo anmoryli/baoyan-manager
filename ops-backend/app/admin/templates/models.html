@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}模型管理{% endblock %}
+{% macro guard() %}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+<input type="hidden" name="expected_revision" value="{{ active.revision }}">
+{% endmacro %}
+{% macro edit(row) %}
+<form class="filters" method="post" action="{{ url_for('ai.manage') }}">
+  {{ guard() }}
+  {% if row %}<input type="hidden" name="parent" value="{{ row.id }}">{% endif %}
+  <label>显示名称<input required name="display_name" value="{{ row.display_name if row else '混元' }}"></label>
+  <label>模型标识<input required name="model" value="{{ row.model if row else 'tencent/Hunyuan-MT-7B' }}"></label>
+  <label>调用方式<select name="mode"><option value="json_local">本地工具</option>
+  <option value="native" {{ 'selected' if row and row.mode == 'native' }}>原生工具</option></select></label>
+  <label>硅基流动密钥<input type="password" autocomplete="new-password" name="token" {{ 'required' if not row }} placeholder="{{ '留空沿用' if row }}"></label>
+  <button>另存草稿</button>
+</form>
+{% endmacro %}
+{% block content %}
+<div class="section-head"><h1>模型管理</h1><span>修订 {{ active.revision }} · {{ active.display_name if active.id else '未启用' }}</span></div>
+<details class="panel" {{ 'open' if not active.id }}><summary>新增模型</summary>{{ edit(none) }}</details>
+{% for row in rows %}
+<section class="panel" id="model-{{ row.id }}">
+  <h2>#{{ row.id }} {{ row.display_name }} <small class="muted">{{ row.model }} · 密钥尾号 {{ row.suffix }}</small></h2>
+  <p>{{ '正在使用' if row.id == active.id else '未启用' }} · {{ '流式测试通过 · %s ms'|format(row.latency) if row.tested else '待测试' }} · 近一天请求 {{ row.calls }} 次
+    <strong class="text-error">{{ row.error }}</strong></p>
+  {% for action,label in [('test','测试'),('disable','停用') if row.id == active.id else ('publish','发布')] %}
+  <form class="inline-form" method="post" action="{{ url_for('ai.manage',key=row.id,action=action) }}">{{ guard() }}<button>{{ label }}</button></form>
+  {% endfor %}
+  <details><summary>编辑或换密钥</summary>{{ edit(row) }}
+    <form method="post" action="{{ url_for('ai.manage',key=row.id,action='rotate-key') }}">
+      {{ guard() }}<input name="token" type="password" autocomplete="new-password" required placeholder="新密钥"><button>创建换密钥草稿</button>
+    </form>
+  </details>
+</section>
+{% endfor %}
+<h2>发布记录</h2>
+<table><thead><tr><th>修订</th><th>模型编号</th><th>时间</th><th>操作人</th><th>操作</th></tr></thead>
+<tbody>{% for v in history %}<tr><td>{{ v.revision }}</td><td>{{ v.model_id or '停用' }}</td><td>{{ v.updated|beijing }}</td><td>{{ v.actor }}</td>
+<td>{% if v.model_id and v.model_id != active.id %}
+<form method="post" action="{{ url_for('ai.manage',key=v.model_id,action='rollback') }}">{{ guard() }}<button>回滚到此配置</button></form>
+{% endif %}</td></tr>{% endfor %}</tbody></table>
+{% endblock %}

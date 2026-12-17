@@ -15,6 +15,7 @@
     <a href="{{ url_for('admin.users') }}" class="{% if request.endpoint in ('admin.users', 'admin.user_detail', 'admin.purge') %}active{% endif %}">用户</a>
     <a href="{{ url_for('admin.sync_logs') }}" class="{% if request.endpoint == 'admin.sync_logs' %}active{% endif %}">同步日志</a>
     <a href="{{ url_for('admin.notices') }}" class="{% if request.endpoint == 'admin.notices' %}active{% endif %}">通知采集</a>
+    <a href="{{ url_for('ai.models') }}" class="{{ 'active' if request.blueprint == 'ai' }}">模型管理</a>
     <form method="post" action="{{ url_for('admin.logout') }}" class="inline-form">
       <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <button type="submit" class="link-button">退出登录（{{ session['admin_user'] }}）</button>

@@ -21,6 +21,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from . import db
+from .ai import bp as ai_bp
 from .admin import bp as admin_bp
 from .admin.bootstrap import ensure_admin_user
 from .api import bp as api_bp
@@ -154,6 +155,7 @@ def create_app(env: Mapping[str, str] | None = None, config: Mapping | None = No
 
     app.register_blueprint(api_bp)
     app.register_blueprint(admin_bp)
+    app.register_blueprint(ai_bp)
     _register_error_handlers(app)
     _register_hooks(app)
 
