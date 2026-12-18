@@ -7,6 +7,25 @@ import uuid
 import httpx
 
 
+def _repair_text(value):
+    """还原服务器旧版把 UTF-8 字节当 latin-1 解码再编码的双重乱码。
+
+    旧版 ops-backend 用 requests 读 SSE，对没有 charset 的 text/event-stream
+    按 ISO-8859-1 解码，再按 UTF-8 输出，中文会变成 "ä¸­" 这种。
+    正常中文字符码位大于 0xFF，无法按 latin-1 编码，所以不会被误还原。
+    """
+    if isinstance(value, str):
+        try:
+            return value.encode("latin-1").decode("utf-8")
+        except (UnicodeEncodeError, UnicodeDecodeError):
+            return value
+    if isinstance(value, list):
+        return [_repair_text(item) for item in value]
+    if isinstance(value, dict):
+        return {key: _repair_text(item) for key, item in value.items()}
+    return value
+
+
 class ConfirmedStream(httpx.SyncByteStream):
     def __init__(self, response):
         self.response = response
@@ -36,6 +55,7 @@ class ConfirmedStream(httpx.SyncByteStream):
             if isinstance(frame, dict) and "error" in frame:
                 raise RuntimeError("模型服务返回错误，回答未完成。")
             if isinstance(frame, dict):
+                frame = _repair_text(frame)
                 yield ("data: " + json.dumps(frame, ensure_ascii=False) + "\n\n").encode()
         raise RuntimeError("连接提前关闭，未收到回答结束标记。")
 

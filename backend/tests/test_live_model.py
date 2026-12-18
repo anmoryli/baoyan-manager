@@ -87,3 +87,19 @@ def test_partial_answer_fails(ending):
     assert next(frames) == b"data: {}\n\n"
     with pytest.raises(RuntimeError):
         next(frames)
+
+
+def test_repair_double_encoded_chinese():
+    """服务器旧版把 UTF-8 当 latin-1 再编码，客户端要还原成正常中文。"""
+    # "中国" 的 UTF-8 字节被逐个当 latin-1 字符后再 UTF-8 编码
+    broken = b'data: {"choices":[{"delta":{"content":"\xc3\xa4\xc2\xb8\xc2\xad\xc3\xa5\xc2\x9b\xc2\xbd"}}]}\n\ndata: [DONE]\n\n'
+    frames = list(ConfirmedStream(httpx.Response(200, headers={"content-type": "text/event-stream; charset=utf-8"}, stream=httpx.ByteStream(broken))))
+    assert "中国".encode("utf-8") in frames[0]
+    assert frames[1] == b"data: [DONE]\n\n"
+
+
+def test_repair_keeps_normal_text():
+    """正常中文和英文都不会被还原逻辑改坏。"""
+    ok = 'data: {"choices":[{"delta":{"content":"示例大学 OK"}}]}\n\ndata: [DONE]\n\n'.encode("utf-8")
+    frames = list(ConfirmedStream(httpx.Response(200, headers={"content-type": "text/event-stream; charset=utf-8"}, stream=httpx.ByteStream(ok))))
+    assert "示例大学 OK".encode("utf-8") in frames[0]
