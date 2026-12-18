@@ -1,4 +1,4 @@
-﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 260">
   <defs>
     <linearGradient id="sky" x2="0" y2="1">
       <stop stop-color="#c7d8ff"/><stop offset=".78" stop-color="#ffdfc9"/>
@@ -13,7 +13,10 @@
       <path fill="url(#windows)" d="M0 172h174v68H0z"/>
       <path fill="#34487f" d="M-8 169l23-22h137l26 22z"/>
     </g>
+  <linearGradient id="fade"><stop stop-color="black"/><stop offset=".27" stop-color="white"/></linearGradient>
+    <mask id="edge"><rect width="600" height="260" fill="url(#fade)"/></mask>
   </defs>
+  <g mask="url(#edge)">
   <path fill="url(#sky)" d="M0 0h600v260H0z"/>
   <circle cx="455" cy="101" r="59" fill="#fff3cf"/>
   <path fill="#fff" opacity=".64" d="M21 85q68-8 94-4 25-23 54 0l69 4zm316-28q39-6 53-4 19-14 31 0l38 4zM480 119l65-6 55 2v4z"/>
@@ -37,4 +40,5 @@
   </g>
   <path fill="#1e305d" d="M0 183q30-39 79 19 54-14 75 19 34-20 61 24h194q16-30 54-21 18-26 57-19 39-59 80-27v82H0z"/>
   <g fill="#1e305d"><use href="#pine" x="531" y="135"/><use href="#pine" x="558" y="114"/><use href="#pine" x="180" y="167"/></g>
+  </g>
 </svg>

@@ -49,7 +49,7 @@ export default function Onboarding() {
 
   return (
     <div className="main-inner" style={{ maxWidth: 760 }}>
-      <div style={{ marginBottom: 26 }}>
+      <div className="welcome-cover">
         <div className="tag accent" style={{ marginBottom: 10 }}>
           <Sparkles size={12} /> 第一次使用
         </div>
