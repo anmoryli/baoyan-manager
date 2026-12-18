@@ -445,6 +445,7 @@ function NewApplicationModal({ open, tree, onClose, onCreated }: { open: boolean
 
 function AppDetail({ app, tab, setTab, reload, refresh, onDelete, showNotice, focusLabel }: { app: Application; tab: TabKey; setTab: (t: TabKey) => void; reload: (id: number) => Promise<Application>; refresh: () => Promise<void>; onDelete: () => void; showNotice: (id: number) => void; focusLabel: string | null }) {
   const toast = useToast()
+  const [editingInfo, setEditingInfo] = useState(false)
   const [patching, setPatching] = useState(false)
   const patch = async (body: any, silent = false) => {
     setPatching(true)
@@ -522,30 +523,47 @@ function AppDetail({ app, tab, setTab, reload, refresh, onDelete, showNotice, fo
       />
       {tab === 'overview' && (
         <div className="card">
-          <div className="form-grid">
-            <Field label="报名开始">
-              <input className="input" type="date" value={app.apply_start || ''} onChange={(e) => patch({ apply_start: e.target.value || null }, true)} />
-            </Field>
-            <Field label="报名截止" hint="用于首页提醒与导出文件命名。">
-              <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} onBlur={() => deadline !== (app.deadline || '') && patch({ deadline: deadline || null })} />
-            </Field>
-            <Field label="总页数上限（院方要求）" hint="留空表示不限制。超出时预览会提示具体页数。">
-              <input className="input" value={maxPages} onChange={(e) => setMaxPages(e.target.value)} inputMode="numeric" placeholder="如 20" onBlur={() => { const v = maxPages.trim() === '' ? null : Number(maxPages); if (v !== app.max_total_pages) patch({ max_total_pages: v }) }} />
-            </Field>
-            <Field label="报名入口">
-              <input className="input" value={app.entry_url || ''} onChange={(e) => patch({ entry_url: e.target.value }, true)} onBlur={() => undefined} placeholder="https://" />
-            </Field>
-            <Field label="备注" full>
-              <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (app.notes || '') && patch({ notes })} placeholder="记录考核形式、联系导师、特殊要求等" />
-            </Field>
-            <Field label="结果" full>
-              <div className="row wrap">
-                {['', '已录取', '未录取', '已放弃', '候补'].map((o) => (
-                  <button key={o || 'none'} className={cx('btn sm', (app.outcome || '') === o && 'soft')} onClick={() => patch({ outcome: o })}>{o || '未填写'}</button>
-                ))}
-              </div>
-            </Field>
+          <div className="card-title">
+            <span className="grow">报名信息</span>
+            <button className="btn sm" aria-expanded={editingInfo} onClick={() => setEditingInfo(!editingInfo)}>
+              {editingInfo ? '返回概览' : '编辑信息'}
+            </button>
           </div>
+          {editingInfo ? (
+            <div className="form-grid">
+              <Field label="报名开始">
+                <input className="input" type="date" value={app.apply_start || ''} onChange={(e) => patch({ apply_start: e.target.value || null }, true)} />
+              </Field>
+              <Field label="报名截止" hint="用于首页提醒与导出文件命名。">
+                <input className="input" type="date" value={deadline} onChange={(e) => setDeadline(e.target.value)} onBlur={() => deadline !== (app.deadline || '') && patch({ deadline: deadline || null })} />
+              </Field>
+              <Field label="总页数上限（院方要求）" hint="留空表示不限制。超出时预览会提示具体页数。">
+                <input className="input" value={maxPages} onChange={(e) => setMaxPages(e.target.value)} inputMode="numeric" placeholder="如 20" onBlur={() => { const v = maxPages.trim() === '' ? null : Number(maxPages); if (v !== app.max_total_pages) patch({ max_total_pages: v }) }} />
+              </Field>
+              <Field label="报名入口">
+                <input className="input" value={app.entry_url || ''} onChange={(e) => patch({ entry_url: e.target.value }, true)} onBlur={() => undefined} placeholder="https://" />
+              </Field>
+              <Field label="备注" full>
+                <textarea className="textarea" value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={() => notes !== (app.notes || '') && patch({ notes })} placeholder="记录考核形式、联系导师、特殊要求等" />
+              </Field>
+              <Field label="结果" full>
+                <div className="row wrap">
+                  {['', '已录取', '未录取', '已放弃', '候补'].map((o) => (
+                    <button key={o || 'none'} className={cx('btn sm', (app.outcome || '') === o && 'soft')} onClick={() => patch({ outcome: o })}>{o || '未填写'}</button>
+                  ))}
+                </div>
+              </Field>
+            </div>
+          ) : (
+            <dl className="record-values">
+              <dt>报名时间</dt><dd>{app.apply_start || '待定'} 至 {app.deadline || '待定'}</dd>
+              <dt>页数上限</dt><dd>{app.max_total_pages ? app.max_total_pages + ' 页' : '不限'}</dd>
+              <dt>报名入口</dt><dd>{app.entry_url ?
+                <button className="btn-link" onClick={() => openExternal(app.entry_url)}>{app.entry_url} <ArrowUpRight size={12} /></button> : '—'}</dd>
+              <dt>备注</dt><dd>{app.notes || '—'}</dd>
+              <dt>结果</dt><dd>{app.outcome || '—'}</dd>
+            </dl>
+          )}
           <div className="divider" />
           <div className="row wrap" style={{ gap: 8 }}>
             <span className="small muted">清单概览：</span>
@@ -571,6 +589,7 @@ function AppDetail({ app, tab, setTab, reload, refresh, onDelete, showNotice, fo
 
 function FieldsTab({ app, reload }: { app: Application; reload: () => Promise<any> }) {
   const toast = useToast()
+  const [editingFields, setEditingFields] = useState(false)
   const [fields, setFields] = useState<AppField[]>(app.fields)
   useEffect(() => setFields(app.fields), [app.fields])
   const dnd = useDragList(fields, async (ids) => {
@@ -612,11 +631,23 @@ function FieldsTab({ app, reload }: { app: Application; reload: () => Promise<an
     <div className="card">
       <div className="card-title">
         <span className="grow">填报字段</span>
-        <button className="btn sm" onClick={add}><Plus size={13} /> 添加字段</button>
+        <button className="btn sm" aria-expanded={editingFields} onClick={() => setEditingFields(!editingFields)}>
+          {editingFields ? '返回对照表' : '编辑字段'}
+        </button>
+        <button className="btn sm" onClick={() => { setEditingFields(true); void add() }}><Plus size={13} /> 添加字段</button>
       </div>
-      <p className="small muted" style={{ marginTop: -4 }}>这些内容供你在学校报名系统里填写时对照。拖动左侧手柄调整顺序，顺序只影响本申请。</p>
+      {editingFields && <p className="small muted">修改会自动保存，拖动左侧手柄可调整顺序。</p>}
       {fields.length === 0 ? (
         <Empty title="没有填报字段" desc="添加你在这所学校需要填写的项目。" />
+      ) : !editingFields ? (
+        <dl className="record-values">
+          {fields.map(f => (
+            <React.Fragment key={f.id}>
+              <dt>{f.label}{f.required && <span className="required-mark" aria-label="必填"> *</span>}</dt>
+              <dd>{f.value || '—'}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
       ) : (
         <div>
           {fields.map((f, i) => (

@@ -72,3 +72,12 @@ input:is([type=checkbox],[type=radio]):disabled { opacity:.5; cursor:not-allowed
   .dossier dl { grid-template-columns:minmax(0,1fr); gap:8px; }
   .profile-page .page-head { position:static; }
 }
+
+/* 学校报名系统的对照表，字段值可以直接选中复制。 */
+.record-values { display:grid; grid-template-columns:minmax(86px,24%) minmax(0,1fr); margin:0; }
+.record-values dt,.record-values dd { margin:0; padding:8px 0; overflow-wrap:anywhere; white-space:pre-wrap; }
+.record-values dt { padding-right:12px; color:var(--text-3); font-size:13px; }
+.record-values dd { user-select:text; }
+.record-values dd button { text-align:left; overflow-wrap:anywhere; }
+.record-values dt:not(:first-child),.record-values dd:not(:nth-child(2)) { border-top:1px solid var(--divider); }
+.required-mark { color:var(--err); }
