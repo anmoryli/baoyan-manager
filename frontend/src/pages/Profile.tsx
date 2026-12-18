@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react'
-import { Check, FileSearch, Save, X } from 'lucide-react'
+import { Check, FileSearch, Pencil, Save, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApp } from '../state'
 import type { Material, ProfileField } from '../lib/types'
@@ -27,6 +27,7 @@ export default function Profile() {
   const [values, setValues] = useState<Record<string, string>>({})
   const [dirty, setDirty] = useState<Record<string, boolean>>({})
   const [loading, setLoading] = useState(true)
+  const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [extractOpen, setExtractOpen] = useState(false)
   const [materials, setMaterials] = useState<Material[]>([])
@@ -71,6 +72,7 @@ export default function Profile() {
       await load()
       await refreshProfile()
       refreshHome()
+      setEditing(false)
       toast.push('档案已保存', 'ok')
     } catch (e: any) {
       toast.push(e.message, 'err')
@@ -188,19 +190,31 @@ export default function Profile() {
   }
 
   return (
-    <div className="main-inner">
+    <div className="main-inner profile-page">
       <div className="page-head">
         <div className="grow">
           <h1>个人档案 <span className="tag info">已填 {fields.filter(f => values[f.key]?.trim()).length} / {fields.length} 项</span></h1>
-          <div className="page-desc">档案用于预填申请字段、比对招生条件和 AI 定位。填写后自动保存到本机。</div>
+          <div className="page-desc">档案用于预填申请字段、比对招生条件和 AI 定位。</div>
         </div>
         <div className="page-actions">
-          <button className="btn" onClick={openExtract}>
-            <FileSearch size={14} /> 从材料提取
-          </button>
-          <button className="btn primary" onClick={save} disabled={saving || !Object.keys(dirty).length}>
-            <Save size={14} /> {saving ? '保存中…' : '保存修改'}
-          </button>
+          {editing ? (
+            <>
+              <button className="btn" disabled={saving} onClick={() => {
+                // 取消只丢弃本次草稿，恢复上一次保存的档案。
+                setValues(Object.fromEntries(fields.map(f => [f.key, f.value])))
+                setDirty({})
+                setEditing(false)
+              }}>取消</button>
+              <button className="btn primary" onClick={save} disabled={saving || !Object.keys(dirty).length}>
+                <Save size={14} /> {saving ? '保存中…' : '保存修改'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button className="btn" onClick={openExtract}><FileSearch size={14} /> 从材料提取</button>
+              <button className="btn primary" onClick={() => setEditing(true)}><Pencil size={14} /> 编辑档案</button>
+            </>
+          )}
         </div>
       </div>
 
@@ -210,20 +224,38 @@ export default function Profile() {
         </div>
       )}
 
-      {SECTIONS.map((s) => (
-        <div className="card" key={s.title}>
-          <div className="card-title">{s.title}</div>
-          {s.desc && <div className="small muted" style={{ marginTop: -6, marginBottom: 12 }}>{s.desc}</div>}
-          <div className="form-grid">
-            {s.keys.map((k) => (
-              <React.Fragment key={k}>
-                {renderInput(k)}
-                {provenance(k)}
-              </React.Fragment>
-            ))}
-          </div>
-        </div>
-      ))}
+      <div className="dossier">
+        {SECTIONS.map((section, index) => (
+          <section key={section.title}>
+            <h2><span aria-hidden="true">0{index + 1}</span>{section.title}</h2>
+            {editing ? (
+              <div>
+                {section.desc && <p className="small muted">{section.desc}</p>}
+                <fieldset className="form-grid" disabled={saving}>
+                  {section.keys.filter(k => k !== 'rank_total').map(k => (
+                    <div key={k} className={LONG_KEYS.includes(k) || k === 'region_pref' ? 'full' : ''}>
+                      {renderInput(k)}
+                      {provenance(k)}
+                    </div>
+                  ))}
+                </fieldset>
+              </div>
+            ) : (
+              <dl>
+                {section.keys.map(k => (
+                  <div key={k} className={LONG_KEYS.includes(k) || k === 'region_pref' ? 'full' : ''}>
+                    <dt>{byKey[k]?.label || k}</dt>
+                    <dd>{values[k]?.trim() ? values[k] : <span className="dim">—</span>}
+                      {k === 'rank' && pct && <span className="tag info">前 {pct}</span>}
+                      {provenance(k)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </section>
+        ))}
+      </div>
 
       <Modal
         open={extractOpen}

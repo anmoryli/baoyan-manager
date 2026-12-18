@@ -1,0 +1,74 @@
+/* 用 Chromium 的菜单层，保留原来的方向键、输入查找和表单事件。 */
+select.select, select.select::picker(select) { appearance: base-select; }
+select.select {
+  display:inline-flex; align-items:center; gap:12px; cursor:pointer;
+  border-radius:9px; border-color:#cdd6e5; padding:6px 11px;
+  background:linear-gradient(#fff,#f7f9fe); box-shadow:0 1px 2px #1933640a;
+  line-height:1.5; transition:border-color .15s,box-shadow .15s;
+}
+select.select::picker-icon {
+  content:""; width:7px; height:7px; margin:-3px 3px 0 auto;
+  border:solid #60718f; border-width:0 1.6px 1.6px 0;
+  transform:rotate(45deg); transition:transform .16s;
+}
+select.select:open::picker-icon { transform:translateY(3px) rotate(225deg); }
+select.select:hover:not(:disabled) { border-color:#95aaca; }
+select.select:open { border-color:var(--accent); box-shadow:0 0 0 3px #405eac1a; }
+select.select::picker(select) {
+  margin-block:5px; padding:5px; border:1px solid #d8e0ee; border-radius:12px;
+  color:var(--text); background:#fff; box-shadow:0 12px 36px #172f5d24,0 2px 6px #172f5d0a;
+  min-width:min(max(150px,anchor-size(width)),90vw); max-width:90vw; max-height:min(330px,50vh); overscroll-behavior:contain;
+}
+select.select option {
+  display:flex; align-items:center; gap:10px; padding:7px 10px; border-radius:7px;
+  font:400 14px/1.45 var(--font); white-space:normal; overflow-wrap:anywhere; cursor:pointer;
+}
+select.select option::checkmark { order:1; margin-left:auto; color:var(--accent); font-weight:700; }
+select.select option:checked { background:#eaf0ff; color:#294995; }
+select.select option:hover, select.select option:focus-visible { background:#f0f4fb; outline:1px solid #d6e0f5; }
+select.select:disabled,select.select option:disabled { opacity:.55; cursor:not-allowed; }
+input:is([type=checkbox],[type=radio]) {
+  appearance:none; flex:none; width:16px; height:16px; margin:0; display:inline-grid;
+  place-items:center; vertical-align:middle; background:white; border:1.5px solid #adbad0;
+  border-radius:5px; cursor:pointer; transition:background .12s,border-color .12s;
+}
+input[type=radio] { border-radius:50%; }
+input:is([type=checkbox],[type=radio]):hover { border-color:var(--accent); }
+input:is([type=checkbox],[type=radio]):checked { background:var(--accent); border-color:var(--accent); }
+input[type=checkbox]:checked::after {
+  content:""; width:4px; height:8px; border:solid white; border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg);
+}
+input[type=radio]:checked::after { content:""; width:6px; height:6px; border-radius:50%; background:white; }
+input:is([type=checkbox],[type=radio]):focus-visible { outline:3px solid #a9c0fc; outline-offset:2px; }
+input:is([type=checkbox],[type=radio]):disabled { opacity:.5; cursor:not-allowed; }
+.switch:not(.on) { background:#b5bfd1; }
+.seg { border-radius:10px; background:#e8edf6; padding:3px; }
+.seg button.active { color:var(--accent-hover); box-shadow:0 1px 4px #283a621c; }
+@media (forced-colors:active) {
+  input:is([type=checkbox],[type=radio]) { appearance:auto; }
+}
+
+/* 档案浏览时按栏目排版，进入编辑后才出现表单。 */
+.profile-page .page-head { position:sticky; top:0; z-index:3; background:var(--bg); padding-block:12px; }
+.profile-page h1 .tag { font:400 12px var(--font); letter-spacing:0; vertical-align:middle; }
+.dossier { background:white; border-radius:16px; box-shadow:0 2px 6px #2435600a,0 0 0 1px #2637630c; }
+.dossier section { display:grid; grid-template-columns:150px minmax(0,1fr); gap:16px; padding:20px 24px; }
+.dossier section + section { border-top:1px solid var(--divider); }
+.dossier h2 { display:flex; gap:9px; align-items:baseline; font-size:16px; }
+.dossier h2 span { font:italic 17px Georgia,serif; color:#7992bb; }
+.dossier dl { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 24px; margin:0; }
+.dossier dl > div { display:grid; grid-template-columns:98px minmax(0,1fr); gap:6px; align-items:baseline; }
+.dossier dt { font-size:13px; color:var(--text-3); }
+.dossier dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.dossier dd .tag { margin-left:8px; }
+.dossier .full { grid-column:1 / -1; }
+.dossier fieldset { min-width:0; border:0; margin:0; padding:0; }
+.dossier .form-grid > div { min-width:0; }
+.dossier .btn.soft { background:#314e94; color:white; }
+@container(max-width:880px) {
+  .dossier section { grid-template-columns:minmax(0,1fr); padding:15px; }
+}
+@container(max-width:620px) {
+  .dossier dl { grid-template-columns:minmax(0,1fr); gap:8px; }
+  .profile-page .page-head { position:static; }
+}
