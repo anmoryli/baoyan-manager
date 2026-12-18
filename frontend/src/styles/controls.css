@@ -1,19 +1,24 @@
 /* 用 Chromium 的菜单层，保留原来的方向键、输入查找和表单事件。 */
 select.select, select.select::picker(select) { appearance: base-select; }
-select.select {
+/* 收起时用一整块浅色底，右边的圆形箭头与文字分开。 */
+select.select, select.select.sm {
   display:inline-flex; align-items:center; gap:12px; cursor:pointer;
-  border-radius:9px; border-color:#cdd6e5; padding:6px 11px;
-  background:linear-gradient(#fff,#f7f9fe); box-shadow:0 1px 2px #1933640a;
-  line-height:1.5; transition:border-color .15s,box-shadow .15s;
+  background:#edf2f9; color:#243b60; border:1px solid transparent;
+  border-radius:11px; padding:5px 6px 5px 13px; min-height:37px; max-width:100%;
+  line-height:1.45; box-shadow:inset 0 0 0 1px #36577f06;
+  transition:background .16s,box-shadow .16s;
 }
+select.select.sm { min-height:30px; padding:3px 4px 3px 10px; border-radius:9px; gap:8px; }
 select.select::picker-icon {
-  content:""; width:7px; height:7px; margin:-3px 3px 0 auto;
-  border:solid #60718f; border-width:0 1.6px 1.6px 0;
-  transform:rotate(45deg); transition:transform .16s;
+  content:""; flex:none; width:24px; height:24px; margin-left:auto;
+  border-radius:50%; box-shadow:0 1px 3px #243a6421;
+  background:white url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='m5 8 5 5 5-5' stroke='%23354e7c' fill='none' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 16px no-repeat;
+  transition:transform .18s;
 }
-select.select:open::picker-icon { transform:translateY(3px) rotate(225deg); }
-select.select:hover:not(:disabled) { border-color:#95aaca; }
-select.select:open { border-color:var(--accent); box-shadow:0 0 0 3px #405eac1a; }
+select.select.sm::picker-icon { width:21px; height:21px; }
+select.select:open::picker-icon { transform:rotate(180deg); }
+select.select:hover:not(:disabled) { background:#e2eaf7; }
+select.select:open,select.select:focus-visible { border-color:#6684bf; box-shadow:0 0 0 3px #405eac1a; }
 select.select::picker(select) {
   margin-block:5px; padding:5px; border:1px solid #d8e0ee; border-radius:12px;
   color:var(--text); background:#fff; box-shadow:0 12px 36px #172f5d24,0 2px 6px #172f5d0a;
@@ -27,25 +32,45 @@ select.select option::checkmark { order:1; margin-left:auto; color:var(--accent)
 select.select option:checked { background:#eaf0ff; color:#294995; }
 select.select option:hover, select.select option:focus-visible { background:#f0f4fb; outline:1px solid #d6e0f5; }
 select.select:disabled,select.select option:disabled { opacity:.55; cursor:not-allowed; }
+/* 圆形任务勾选器。命中区比圆环宽，键盘操作仍交给原来的 input。 */
 input:is([type=checkbox],[type=radio]) {
-  appearance:none; flex:none; width:16px; height:16px; margin:0; display:inline-grid;
-  place-items:center; vertical-align:middle; background:white; border:1.5px solid #adbad0;
-  border-radius:5px; cursor:pointer; transition:background .12s,border-color .12s;
+  appearance:none; flex:none; width:21px; height:21px; margin:0; display:inline-grid;
+  place-items:center; vertical-align:middle; border:0; background:none; border-radius:50%;
+  cursor:pointer; position:relative;
 }
-input[type=radio] { border-radius:50%; }
-input:is([type=checkbox],[type=radio]):hover { border-color:var(--accent); }
-input:is([type=checkbox],[type=radio]):checked { background:var(--accent); border-color:var(--accent); }
-input[type=checkbox]:checked::after {
-  content:""; width:4px; height:8px; border:solid white; border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg);
+input:is([type=checkbox],[type=radio])::before {
+  content:""; position:absolute; inset:1px; border-radius:50%; background:white;
+  box-shadow:inset 0 0 0 1.6px #a6b5cc;
+  transition:box-shadow .15s,background .15s;
 }
-input[type=radio]:checked::after { content:""; width:6px; height:6px; border-radius:50%; background:white; }
-input:is([type=checkbox],[type=radio]):focus-visible { outline:3px solid #a9c0fc; outline-offset:2px; }
+input:is([type=checkbox],[type=radio]):hover::before {
+  box-shadow:inset 0 0 0 1.6px #4668a9,0 0 0 3px #4265a817;
+}
+input[type=checkbox]::after {
+  content:""; width:13px; height:11px; background:white; position:relative;
+  clip-path:polygon(0 49%,13% 34%,40% 60%,86% 4%,100% 17%,41% 93%);
+  transform:scale(0); transition:transform .16s ease-out;
+}
+input[type=checkbox]:checked::before {
+  background:linear-gradient(150deg,#5078ce,#2b4689); box-shadow:0 2px 4px #26498824;
+}
+input[type=checkbox]:checked::after { transform:scale(1); }
+.task input[type=checkbox]:checked::before { background:#247e6d; box-shadow:0 0 0 3px #ddf3ed; }
+.task input[type=checkbox] { top:-2px; }
+input[type=radio]:checked::before { background:#365b9e; box-shadow:inset 0 0 0 2px #365b9e,inset 0 0 0 5px white; }
+input:is([type=checkbox],[type=radio]):focus-visible { outline:2px solid #7594d4; outline-offset:3px; }
 input:is([type=checkbox],[type=radio]):disabled { opacity:.5; cursor:not-allowed; }
+.filter-bar .checkbox { padding:4px 10px 4px 5px; border-radius:18px; background:#f0f3f8; }
+.filter-bar .checkbox:has(:checked) { color:#2e4f8c; background:#e4edff; }
+@media (prefers-reduced-motion:reduce) {
+  input[type=checkbox]::after, select.select::picker-icon { transition:none; }
+}
 .switch:not(.on) { background:#b5bfd1; }
 .seg { border-radius:10px; background:#e8edf6; padding:3px; }
 .seg button.active { color:var(--accent-hover); box-shadow:0 1px 4px #283a621c; }
 @media (forced-colors:active) {
   input:is([type=checkbox],[type=radio]) { appearance:auto; }
+  input:is([type=checkbox],[type=radio])::before,input[type=checkbox]::after { content:none; }
 }
 
 /* 档案浏览时按栏目排版，进入编辑后才出现表单。 */
