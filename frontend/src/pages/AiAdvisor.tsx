@@ -358,16 +358,16 @@ export default function AiAdvisor() {
           {history.length === 0 ? (
             <div className="small dim">还没有记录</div>
           ) : (
-            <div className="stack" style={{ gap: 6 }}>
+            <div className="stack">
               {history.map((h) => (
-                <div key={h.id} className={cx('list-item', live.runId === h.id && 'selected')} style={{ padding: '8px 10px' }} onClick={() => openRun(h.id)}>
-                  <div className="grow">
-                    <div className="small truncate" style={{ fontWeight: 700 }}>{h.question}</div>
-                    <div className="small dim">
+                <button type="button" key={h.id} aria-current={live.runId === h.id || undefined} title={h.question} className={cx('list-item', live.runId === h.id && 'selected')} onClick={() => openRun(h.id)}>
+                  <span className="grow">
+                    <span className="small truncate">{h.question}</span>
+                    <span className="small dim">
                       {h.kind} · {h.status === 'done' ? '完成' : h.status === 'cancelled' ? '已停止' : h.status === 'failed' ? '失败' : '运行中'} · {fmtAgo(h.created_at)}
-                    </div>
-                  </div>
-                </div>
+                    </span>
+                  </span>
+                </button>
               ))}
             </div>
           )}
@@ -376,9 +376,9 @@ export default function AiAdvisor() {
         <div className="advisor-thread">
           <div className="advisor-messages" ref={chatRef} onScroll={onChatScroll}>
             {!live.runId ? (
-              <div style={{ paddingTop: 30 }}>
+              <div className="advisor-start">
                 <Empty title="从一个具体问题开始" desc="定位会读取你的档案和本机通知；问答可以问流程，也可以让它读你的材料。" />
-                <div className="row wrap" style={{ justifyContent: 'center', gap: 8 }}>
+                <div className="advisor-prompts">
                   {['根据我的档案做一次院校定位', '夏令营和预推免有什么区别？', '我的个人陈述里提到了什么研究计划？'].map((q) => (
                     <button key={q} className="btn" onClick={() => start(q.includes('定位') ? '定位' : '问答', q)} disabled={starting}>
                       {q}
