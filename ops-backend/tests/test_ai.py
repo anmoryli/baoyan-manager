@@ -18,6 +18,17 @@ def test_permissions(client):
     assert client.get(CONFIG).status_code == 401
 
 
+def test_frames_keeps_utf8_bytes():
+    """中文 SSE 按 UTF-8 字节原样转发，不能被当 latin-1 解码后再编码。"""
+    src = io.BytesIO(
+        'data: {"choices":[{"delta":{"content":"示例大学"}}]}\n\ndata: [DONE]\n\n'.encode("utf-8")
+    )
+    out = b"".join(ai_provider.frames(src))
+    assert "示例大学".encode("utf-8") in out
+    # 双重编码的痕迹：UTF-8 字节被逐个当 latin-1 字符再编码
+    assert b"\xc3\xa4" not in out
+
+
 def test_publish_and_send(admin, enrolled, monkeypatch):
     monkeypatch.setenv("BYQ_OPS_AI_KEY", Fernet.generate_key().decode())
     monkeypatch.setattr(
