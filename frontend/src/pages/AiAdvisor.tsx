@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowDown, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Compass, ExternalLink, HelpCircle, Loader2, MessageSquare, Play, RotateCcw, Settings, Square, Unplug, XCircle } from 'lucide-react'
+import { ArrowUp, ArrowUpRight, CalendarDays, FilePenLine, GraduationCap, History, ListChecks, Plus, ArrowDown, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Compass, ExternalLink, HelpCircle, Loader2, MessageSquare, Play, RotateCcw, Settings, Square, Unplug, XCircle } from 'lucide-react'
 import { api, fileUrl, subscribe } from '../lib/api'
 import { useApp } from '../state'
 import { usePanel } from '../components/PdfViewer'
 import { openExternal } from '../lib/bridge'
 import type { AiRun, Recommendation, ToolEvent } from '../lib/types'
 import { cx, fmtAgo, fmtDateTime, fmtDuration } from '../lib/format'
-import { Callout, Empty, Loading, Tag, useToast } from '../components/ui'
+import { Callout, Loading, Tag, useToast } from '../components/ui'
 
 type Live = {
   runId: string
@@ -300,6 +300,16 @@ export default function AiAdvisor() {
   useEffect(() => () => close(), [close])
 
   const running = live.status === 'running'
+  // 切回提问页时，旧会话晚到的请求不再覆盖当前页面。
+  const showStart = () => {
+    selection.current++
+    unsub.current?.()
+    unsub.current = null
+    setConnected(false)
+    setChatPinned(true)
+    setLive(liveRef.current = EMPTY)
+  }
+
   const createApp = async (rec: Recommendation) => {
     try {
       const r = await api(`/api/ai/recommendations/${rec.id}/create-application`, { method: 'POST' })
@@ -349,7 +359,12 @@ export default function AiAdvisor() {
 
       <div className="advisor-body">
         <div className="advisor-history">
-          <div className="section-title" style={{ marginTop: 0 }}>历史记录</div>
+          <div className="history-head">
+            <History size={15} /> 历史记录
+            <button className="btn sm" onClick={showStart} disabled={!live.runId || running || starting}>
+              <Plus size={14} /> 新提问
+            </button>
+          </div>
           {historyCount > 20 && <div className="row wrap">
             <button className="btn sm" disabled={historyPage === 1} onClick={() => setHistoryPage(historyPage - 1)}>上一页</button>
             {historyPage}/{Math.ceil(historyCount / 20)}
@@ -361,6 +376,7 @@ export default function AiAdvisor() {
             <div className="stack">
               {history.map((h) => (
                 <button type="button" key={h.id} aria-current={live.runId === h.id || undefined} title={h.question} className={cx('list-item', live.runId === h.id && 'selected')} onClick={() => openRun(h.id)}>
+                  {h.kind === '定位' ? <GraduationCap size={16} /> : <MessageSquare size={15} />}
                   <span className="grow">
                     <span className="small truncate">{h.question}</span>
                     <span className="small dim">
@@ -377,11 +393,15 @@ export default function AiAdvisor() {
           <div className="advisor-messages" ref={chatRef} onScroll={onChatScroll}>
             {!live.runId ? (
               <div className="advisor-start">
-                <Empty title="从一个具体问题开始" desc="定位会读取你的档案和本机通知；问答可以问流程，也可以让它读你的材料。" />
+                <div className="advisor-emblem" aria-hidden="true" />
+                <h2>今天想先解决哪件事？</h2>
+                <p>直接输入问题，或从下面选一项开始。</p>
                 <div className="advisor-prompts">
                   {['根据我的档案做一次院校定位', '夏令营和预推免有什么区别？', '我的个人陈述里提到了什么研究计划？'].map((q) => (
                     <button key={q} className="btn" onClick={() => start(q.includes('定位') ? '定位' : '问答', q)} disabled={starting}>
-                      {q}
+                      {q.includes('定位') ? <GraduationCap /> : q.includes('进度') ? <ListChecks /> :
+                        q.includes('日程') ? <CalendarDays /> : <FilePenLine />}
+                      <span style={{ textWrap: 'balance' }}>{q}</span><ArrowUpRight size={15} />
                     </button>
                   ))}
                 </div>
@@ -389,6 +409,7 @@ export default function AiAdvisor() {
             ) : (
               <div className="chat">
                 <div className="bubble user">{live.question}</div>
+                {(live.answer || running) && <div className="answer-sign"><i className="advisor-emblem" />AI 助手</div>}
                 {(live.answer || running) && <div className={cx('bubble ai', running && 'streaming')}>{live.answer ? renderAnswer(live.answer) : running ? <span className="dim">正在思考…</span> : null}</div>}
                 {live.error && (
                   <Callout tone="err" icon={<XCircle size={16} />}>
@@ -431,7 +452,7 @@ export default function AiAdvisor() {
                   <Compass size={15} /> 开始定位
                 </button>
                 <button className="btn primary" onClick={() => start('问答')} disabled={!input.trim() || running || starting}>
-                  <MessageSquare size={14} /> 发送
+                  <ArrowUp size={16} /> 发送
                 </button>
               </div>
             </div>
