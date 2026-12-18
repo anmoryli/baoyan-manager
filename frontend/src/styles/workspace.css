@@ -76,27 +76,101 @@
 .advisor .page-head h1 { font:600 19px/1.5 var(--font); }
 .advisor .page-head .muted { font-size:12px; color:var(--text-3); letter-spacing:0; }
 .advisor-body { border-top:1px solid var(--divider); }
-.advisor-history { padding:10px; background:#f4f6fa; }
-.history-head { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--text-2); padding:0 3px 10px; }
-.history-head .btn { margin-left:auto; }
-.advisor-history .list-item { gap:8px; align-items:flex-start; padding:8px; border-radius:9px; }
-.advisor-history .list-item > svg { flex:none; margin-top:3px; color:#6c80a7; }
-.advisor-history .list-item.selected { background:white; box-shadow:0 1px 5px #2c446018; }
-.advisor-history .list-item.selected .truncate { color:#244684; font-weight:600; }
-.advisor-history .small.dim { color:#70809a; font-size:12px; }
+/* 新建入口与翻页保持可见，只有中间的会话记录滚动。 */
+.advisor-history {
+  display:flex; flex-direction:column; min-height:0; min-width:0;
+  background:#f0f3f9; border-right:1px solid #e0e6f1;
+}
+.history-head { padding:15px 13px 5px; }
+.new-session {
+  display:flex; align-items:center; gap:9px; position:relative; isolation:isolate; overflow:hidden;
+  width:100%; height:45px; border:0; border-radius:13px; padding:0 15px;
+  font:600 14px var(--font); letter-spacing:.045em; cursor:pointer; color:white;
+  background:linear-gradient(105deg,#263f79,#4569bd); box-shadow:0 3px 8px #24468326,inset 0 1px #ffffff38;
+}
+.new-session::before {
+  content:""; position:absolute; inset:0; z-index:-1;
+  background:repeating-radial-gradient(ellipse 86px 53px at 102% 152%,transparent 0 7px,#e6f1ff25 8px 9px);
+  mask:linear-gradient(90deg,transparent 35%,black);
+}
+.new-session::after {
+  content:""; width:32px; height:30px; position:absolute; right:13px; transform:rotate(9deg);
+  background:linear-gradient(148deg,#fff 0 43%,#a5c6ff 44% 52%,#dbe9ff 53%);
+  clip-path:polygon(0 39%,100% 0,76% 93%,47% 67%,29% 85%,27% 56%); transition:transform .2s;
+}
+.new-session:hover:enabled::after { transform:translate(2px,-2px) rotate(2deg); }
+.new-session:active:enabled { box-shadow:inset 0 2px 6px #162d6b50; }
+.new-session:disabled { cursor:default; opacity:.65; }
+.history-scroll { overflow:auto; flex:1; overscroll-behavior:contain; padding:0 10px 12px; }
+.history-scroll h3 {
+  display:flex; gap:10px; align-items:center; font-size:12px; font-weight:500;
+  color:#677792; margin:16px 7px 7px; letter-spacing:.08em;
+}
+.history-scroll h3::after { content:""; flex:1; height:1px; background:#dce3ee; }
+.session-row {
+  display:flex; position:relative; align-items:flex-start; gap:10px; width:100%; padding:11px 10px;
+  cursor:pointer; border:0; text-align:left; border-radius:12px; background:transparent;
+  transition:background .14s,box-shadow .14s;
+}
+.session-row + .session-row { margin-top:3px; }
+.session-row:hover { background:#ffffffab; }
+.session-row[aria-current] { background:white; box-shadow:0 2px 9px #2438570e,0 0 0 1px #dce4f2; }
+.session-row[aria-current]::before {
+  content:""; position:absolute; left:0; top:24%; height:52%; width:3px; border-radius:4px; background:#3d60ae;
+}
+.session-symbol { flex:none; width:30px; height:30px; border-radius:10px; display:grid; place-items:center; background:#e1e8f4; color:#486598; }
+.session-symbol.school { background:#d6ede7; color:#26796b; }
+.session-row[aria-current] .session-symbol { background:#345798; color:white; }
+.session-text { flex:1; min-width:0; }
+.session-title {
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;
+  overflow-wrap:anywhere; text-wrap:balance; font-size:14px; line-height:1.48; color:#203352;
+}
+.session-row[aria-current] .session-title { font-weight:600; color:#253f78; }
+.session-meta { display:flex; align-items:center; flex-wrap:wrap; gap:2px 6px; color:#64738c; font-size:12px; line-height:16px; margin-top:5px; }
+.session-meta time { margin-left:auto; font-variant-numeric:tabular-nums; }
+.session-status.running { color:#18715c; }
+.session-status.failed { color:var(--err); }
+.session-pages { display:flex; justify-content:space-between; align-items:center; font-size:12px; padding:9px; border-top:1px solid var(--border); }
+.history-empty { display:grid; justify-items:center; gap:6px; text-align:center; margin-top:38px; color:var(--text-3); font-size:12px; }
+.history-empty svg { color:#6681af; margin-bottom:5px; }
+.history-empty strong { color:var(--text-2); font-size:14px; }
+@container(max-width:650px) {
+  .advisor-history { display:grid; grid-template-columns:112px minmax(0,1fr); grid-template-rows:1fr auto; border-bottom:1px solid var(--border); }
+  .history-head { padding:8px 4px 6px 8px; }
+  .new-session { padding:0 8px; justify-content:center; gap:4px; font-size:13px; height:36px; }
+  .new-session::after { display:none; }
+  .history-scroll { padding:6px 8px; }
+  .history-scroll h3 { margin:4px; }
+  .session-pages { grid-column:1/-1; padding:3px 10px; }
+  .history-empty { margin-top:8px; }
+  .history-empty svg { display:none; }
+  .session-row { padding:6px 8px; }
+  .session-title { -webkit-line-clamp:1; }
+}
 .advisor-thread { background:linear-gradient(#f8faff,white 25%); }
 .advisor-thread:has(.advisor-start) { background:radial-gradient(ellipse at 50% 5%,#e8efff,transparent 56%),linear-gradient(150deg,#fafcff,#fff 70%); }
-.advisor-start { max-width:610px; margin-inline:auto; padding-top:clamp(12px,9vh,110px); text-align:center; }
+.flight-mark { position:relative; width:188px; height:66px; margin:auto; }
+.flight-mark svg { position:absolute; inset:0; }
+.flight-mark .advisor-emblem { position:relative; top:6px; filter:drop-shadow(0 3px 5px #3e62ae18); }
+.advisor-start { max-width:610px; margin-inline:auto; padding-top:clamp(4px,6vh,84px); text-align:center; }
 .advisor-start h2 { font:400 28px/1.5 var(--display); margin:12px 0 5px; }
 .advisor-start p { color:var(--text-3); font-size:14px; margin-bottom:24px; }
 .advisor-prompts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:4px; }
-.advisor-prompts .btn { display:grid; grid-template-columns:36px 1fr 15px; gap:10px; padding:14px; min-height:78px; border:0; border-radius:14px; box-shadow:0 4px 14px #2138690b,0 0 0 1px #20345c0c; white-space:normal; text-align:left; line-height:1.6; }
-.advisor-prompts .btn:hover { background:white; box-shadow:0 6px 20px #21386914,0 0 0 1px #a8bbe5; }
-.advisor-prompts svg:first-child { width:36px; height:36px; padding:8px; border-radius:11px; color:#435fb0; background:#e7eeff; }
-.advisor-prompts button:nth-child(2) svg:first-child { color:#277c70; background:#def4ee; }
-.advisor-prompts button:nth-child(3) svg:first-child { color:#ac612a; background:#fff0db; }
-.advisor-prompts button:nth-child(4) svg:first-child { color:#8053b3; background:#f0e9ff; }
-.advisor-prompts svg:last-child { color:#8999b6; }
+.advisor-prompts .btn {
+  --ink:#395eaf; --wash:#e6edff;
+  display:grid; grid-template-columns:32px 1fr 16px; gap:7px 10px; padding:15px 17px;
+  background:linear-gradient(122deg,var(--wash),white 115%); border:0; border-radius:15px;
+  box-shadow:inset 0 0 0 1px #24386309; white-space:normal; text-align:left;
+}
+.advisor-prompts .btn:nth-child(2) { --ink:#207f71; --wash:#ddf3ec; }
+.advisor-prompts .btn:nth-child(3) { --ink:#a75c24; --wash:#ffedd9; }
+.advisor-prompts .btn:nth-child(4) { --ink:#7650a2; --wash:#f0e6fb; }
+.advisor-prompts .btn:hover { box-shadow:inset 0 0 0 1px var(--ink); }
+.advisor-prompts .btn strong { color:var(--ink); font-size:15px; }
+.advisor-prompts .btn span { grid-column:1 / -1; color:#435570; font-size:13px; text-wrap:balance; }
+.advisor-prompts svg:first-child { background:white; color:var(--ink); padding:6px; width:32px; height:32px; border-radius:10px; box-shadow:0 1px 3px #1834530c; }
+.advisor-prompts svg:last-of-type { color:var(--ink); opacity:.73; }
 .advisor-messages > .chat,.advisor-dock { max-width:740px; }
 .chat { padding:6px 8px; }
 .chat .bubble.user { background:#e4ecff; color:#1b376e; border-radius:16px 16px 3px 16px; padding:8px 14px; }
@@ -114,6 +188,7 @@
   .advisor-start { padding-top:6px; }
   .advisor-start h2 { font-size:23px; margin-top:0; }
   .advisor-start p { margin-bottom:10px; }
-  .advisor-start .advisor-emblem { width:34px; height:34px; }
+  .flight-mark { transform:scale(.65); height:44px; transform-origin:center top; }
+  .advisor-prompts .btn { row-gap:3px; }
   .chat .bubble.ai { padding-left:0; }
 }

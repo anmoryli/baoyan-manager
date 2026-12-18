@@ -206,7 +206,7 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .list-item { display: flex; gap: 12px; padding: 9px 12px; border:0; border-radius:10px; background:white; cursor:pointer; transition:background .14s,box-shadow .14s; }
 .list-item:hover { background:#f1f5fd; }
 .list-item.selected { background:#e8efff; box-shadow:inset 3px 0 #3b5c9d; }
-.stack:has(> .list-item):not(.advisor-history .stack) { gap:0; border-radius:14px; background:white; box-shadow:0 2px 8px #263c6509; }
+.stack:has(> .list-item) { gap:0; border-radius:14px; background:white; box-shadow:0 2px 8px #263c6509; }
 .stack > .list-item + .list-item:not(button) { border-top:1px solid var(--divider); }
 .stack > .list-item:not(button) { padding:13px 14px; border-radius:0; }
 .stack > .list-item:not(button):first-child { border-radius:14px 14px 0 0; }
@@ -389,17 +389,8 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .advisor .page-desc { display:none }
 .advisor > div:has(> .callout) { margin:8px 16px 0 }
 
-.advisor-history .list-item { padding:6px 8px; border:0; background:transparent; box-shadow:none; width:100%; text-align:left }
-.advisor-history .list-item:hover { background:#e9edf4 }
-.advisor-history .list-item.selected { background:#e2e9fa; color:var(--accent-hover) }
-.advisor-history .list-item .small { display:block }
-.advisor-history .list-item .dim { font-size:12px; line-height:18px }
-.advisor-history .stack { gap:2px }
-.advisor-history .row { gap:4px; font-size:12px; margin:6px 0 }
-.advisor-history .btn.sm { padding:3px 6px }
-.advisor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(190px, 17vw, 228px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; }
-.advisor-history, .advisor-messages { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
-.advisor-history { padding:12px 7px; background:var(--bg); border-right: 1px solid var(--border); }
+.advisor-body { flex: 1; min-height: 0; display: grid; grid-template-columns: clamp(222px, 20vw, 282px) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 0; }
+.advisor-messages { overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
 .advisor-thread { padding:0 18px 6px; display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; }
 .advisor-messages { overflow-wrap: anywhere; padding: 16px 0 10px; }
 .advisor-messages > .chat, .advisor-dock { max-width: 820px; margin-inline: auto; }
@@ -544,8 +535,7 @@ main:not(.main) summary { color:var(--accent); font-weight:700 }
   .dashboard .page-head .grow,.welcome-cover .page-desc { max-width:none }
   .next-card,.row,.consent-card { flex-wrap:wrap }
   .next-card .grow { flex:1 1 175px }
-  .advisor-body { grid-template-columns:100%; grid-template-rows:minmax(0,22%) minmax(0,1fr) }
-  .advisor-history { padding:6px; overflow:auto }
+  .advisor-body { grid-template-columns:100%; grid-template-rows:minmax(0, min(138px,28%)) minmax(0,1fr) }
   .main-inner.advisor { padding:10px 0 0 }
   .advisor .page-head { padding:0 10px 8px; gap:4px }
   .advisor .page-head .grow { flex-basis:auto; gap:6px }

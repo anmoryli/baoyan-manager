@@ -6,7 +6,7 @@ import { useApp } from '../state'
 import { usePanel } from '../components/PdfViewer'
 import { openExternal } from '../lib/bridge'
 import type { AiRun, Recommendation, ToolEvent } from '../lib/types'
-import { cx, fmtAgo, fmtDateTime, fmtDuration } from '../lib/format'
+import { cx, fmtDateTime, fmtDuration } from '../lib/format'
 import { Callout, Loading, Tag, useToast } from '../components/ui'
 
 type Live = {
@@ -103,6 +103,17 @@ function renderAnswer(text: string): React.ReactNode {
   })
 }
 
+// 按本地日历分组，跨过午夜就算昨天，和相隔多少小时无关。
+function historyStamp(value: string, today: Date) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return { group: '更早', time: value }
+  const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+  const day = date.toDateString()
+  const group = day === today.toDateString() ? '今天' : day === yesterday.toDateString() ? '昨天' : '更早'
+  const time = group === '更早' ? (date.getMonth() + 1) + '月' + date.getDate() + '日' : date.toTimeString().slice(0, 5)
+  return { group, time }
+}
+
 export default function AiAdvisor() {
   const { ai, refreshAi, refreshHome } = useApp()
   const { open, close, panel } = usePanel()
@@ -119,6 +130,7 @@ export default function AiAdvisor() {
   const liveRef = useRef<Live>(live)
   liveRef.current = live
   const chatRef = useRef<HTMLDivElement>(null)
+  const questionBox = useRef<HTMLTextAreaElement>(null)
   const [chatPinned, setChatPinned] = useState(true)
 
   const [historyPage, setHistoryPage] = useState(1)
@@ -308,6 +320,7 @@ export default function AiAdvisor() {
     setConnected(false)
     setChatPinned(true)
     setLive(liveRef.current = EMPTY)
+    questionBox.current?.focus()
   }
 
   const createApp = async (rec: Recommendation) => {
@@ -320,6 +333,13 @@ export default function AiAdvisor() {
       toast.push(e.message, 'err')
     }
   }
+
+  // 分组只处理当前页。回答逐字输出时不用反复计算二十条记录的日期。
+  const currentDay = new Date().toDateString()
+  const stamps = useMemo(() => {
+    const today = new Date()
+    return history.map(h => historyStamp(h.created_at, today))
+  }, [history, currentDay])
 
   return (
     <div className="main-inner wide advisor">
@@ -358,50 +378,72 @@ export default function AiAdvisor() {
       )}
 
       <div className="advisor-body">
-        <div className="advisor-history">
+        <aside className="advisor-history" aria-label="会话记录">
           <div className="history-head">
-            <History size={15} /> 历史记录
-            <button className="btn sm" onClick={showStart} disabled={!live.runId || running || starting}>
-              <Plus size={14} /> 新提问
+            <button type="button" className="new-session" onClick={showStart} disabled={running || starting}>
+              <Plus size={18} /> 新建会话
             </button>
           </div>
-          {historyCount > 20 && <div className="row wrap">
-            <button className="btn sm" disabled={historyPage === 1} onClick={() => setHistoryPage(historyPage - 1)}>上一页</button>
-            {historyPage}/{Math.ceil(historyCount / 20)}
-            <button className="btn sm" disabled={historyPage * 20 >= historyCount} onClick={() => setHistoryPage(historyPage + 1)}>下一页</button>
-          </div>}
-          {history.length === 0 ? (
-            <div className="small dim">还没有记录</div>
-          ) : (
-            <div className="stack">
-              {history.map((h) => (
-                <button type="button" key={h.id} aria-current={live.runId === h.id || undefined} title={h.question} className={cx('list-item', live.runId === h.id && 'selected')} onClick={() => openRun(h.id)}>
-                  {h.kind === '定位' ? <GraduationCap size={16} /> : <MessageSquare size={15} />}
-                  <span className="grow">
-                    <span className="small truncate">{h.question}</span>
-                    <span className="small dim">
-                      {h.kind} · {h.status === 'done' ? '完成' : h.status === 'cancelled' ? '已停止' : h.status === 'failed' ? '失败' : '运行中'} · {fmtAgo(h.created_at)}
+          <div className="history-scroll">
+            {history.length === 0 && (
+              <div className="history-empty">
+                <History size={23} />
+                <strong>还没有会话</strong>
+                <span>提问后可以在这里继续查看。</span>
+              </div>
+            )}
+            {history.map((h, i) => (
+              <React.Fragment key={h.id}>
+                {stamps[i].group !== stamps[i - 1]?.group && <h3>{stamps[i].group}</h3>}
+                <button type="button" aria-current={live.runId === h.id || undefined} title={h.question}
+                  className="session-row" onClick={() => openRun(h.id)}>
+                  <span className={cx('session-symbol', h.kind === '定位' && 'school')}>
+                    {h.kind === '定位' ? <GraduationCap size={17} /> : <MessageSquare size={15} />}
+                  </span>
+                  <span className="session-text">
+                    <span className="session-title">{h.question}</span>
+                    <span className="session-meta">
+                      <span>{h.kind === '定位' ? '院校定位' : h.kind}</span>
+                      {h.status !== 'done' && <span className={cx('session-status', h.status)}>
+                        {h.status === 'cancelled' ? '已停止' : h.status === 'failed' ? '失败' : '运行中'}
+                      </span>}
+                      <time dateTime={h.created_at} title={fmtDateTime(h.created_at)}>{stamps[i].time}</time>
                     </span>
                   </span>
                 </button>
-              ))}
-            </div>
-          )}
-        </div>
+              </React.Fragment>
+            ))}
+          </div>
+          {historyCount > 20 && <div className="session-pages">
+            <button className="btn sm" disabled={historyPage === 1} onClick={() => setHistoryPage(historyPage - 1)}>上一页</button>
+            {historyPage} / {Math.ceil(historyCount / 20)}
+            <button className="btn sm" disabled={historyPage * 20 >= historyCount} onClick={() => setHistoryPage(historyPage + 1)}>下一页</button>
+          </div>}
+        </aside>
 
         <div className="advisor-thread">
           <div className="advisor-messages" ref={chatRef} onScroll={onChatScroll}>
             {!live.runId ? (
               <div className="advisor-start">
-                <div className="advisor-emblem" aria-hidden="true" />
+                <div className="flight-mark" aria-hidden="true">
+                  <svg viewBox="0 0 188 66" fill="none">
+                    <path d="M3 48Q20 15 45 33C68 53 25 54 39 32S85 17 102 36" stroke="#8199ce" strokeDasharray="3 4" strokeLinecap="round" />
+                    <path fill="#eab47e" d="m139 13 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
+                    <circle cx="161" cy="39" r="3" fill="#b6c8ee" />
+                  </svg>
+                  <i className="advisor-emblem" />
+                </div>
                 <h2>今天想先解决哪件事？</h2>
                 <p>直接输入问题，或从下面选一项开始。</p>
                 <div className="advisor-prompts">
-                  {['根据我的档案做一次院校定位', '夏令营和预推免有什么区别？', '我的个人陈述里提到了什么研究计划？'].map((q) => (
-                    <button key={q} className="btn" onClick={() => start(q.includes('定位') ? '定位' : '问答', q)} disabled={starting}>
-                      {q.includes('定位') ? <GraduationCap /> : q.includes('进度') ? <ListChecks /> :
-                        q.includes('日程') ? <CalendarDays /> : <FilePenLine />}
-                      <span style={{ textWrap: 'balance' }}>{q}</span><ArrowUpRight size={15} />
+                  {[
+                    { title: '院校定位', question: '根据我的档案做一次院校定位', icon: GraduationCap },
+                    { title: '推免流程', question: '夏令营和预推免有什么区别？', icon: ListChecks },
+                    { title: '个人陈述', question: '我的个人陈述里提到了什么研究计划？', icon: FilePenLine },
+                  ].map(({ title, question, icon: Icon }) => (
+                    <button key={title} className="btn" onClick={() => start(title === '院校定位' ? '定位' : '问答', question)} disabled={starting}>
+                      <Icon size={20} /><strong>{title}</strong><ArrowUpRight size={16} />
+                      <span>{question}</span>
                     </button>
                   ))}
                 </div>
@@ -434,6 +476,7 @@ export default function AiAdvisor() {
             )}
             <div className="composer">
               <textarea
+                ref={questionBox}
                 rows={1}
                 aria-label="输入问题"
                 value={input}
