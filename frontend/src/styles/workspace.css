@@ -1,0 +1,65 @@
+/* 总览连续排在一张横幅下方，数字可以直接进入对应页面。 */
+.dashboard > .page-head {
+  border-radius:18px 18px 0 0; margin-bottom:0; padding:22px 26px;
+  background:linear-gradient(100deg,#e4edff 30%,transparent 80%),url('./campus.svg') right bottom / auto 100% no-repeat,#e4edff;
+}
+.dashboard .page-actions .btn { border:0; background:#ffffffde; box-shadow:0 1px 3px #24437712; }
+.dashboard .page-actions .btn:hover { background:white; color:var(--accent); }
+.metrics { display:grid; grid-template-columns:repeat(4,1fr); background:#213659; color:white; border-radius:0 0 18px 18px; overflow:hidden; }
+.metrics button { border:0; background:none; color:#d5def2; display:flex; align-items:center; gap:14px; cursor:pointer; padding:13px 22px; text-align:left; font-size:13px; position:relative; }
+.metrics button + button::before { content:""; position:absolute; left:0; width:1px; height:48%; background:#ffffff26; }
+.metrics button:hover { background:#ffffff0e; }
+.metrics button:focus-visible { outline-offset:-4px; outline-color:#ffc98f; }
+.metrics button svg { width:26px; height:26px; stroke-width:1.6; color:#adc4ff; }
+.metrics button:nth-child(3) svg { color:#88d8c8; }
+.metrics button:nth-child(4) svg { color:#f3bca1; }
+.metrics strong { display:block; color:white; font:500 26px/1.15 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums; }
+.completion { flex:none; width:39px; height:39px; border-radius:50%; mask:radial-gradient(circle,transparent 51%,black 53%); }
+.desk { display:grid; grid-template-columns:minmax(0,1fr) 286px; gap:22px; margin-top:22px; align-items:start; }
+.agenda > h2 { margin-bottom:10px; }
+.priorities { display:grid; gap:2px; }
+.priorities .next-card { padding:10px 14px; border:none; border-radius:9px; background:transparent; }
+.priorities .next-card:hover { background:#e9eef8; box-shadow:none; }
+.priorities .next-card.primary {
+  padding:15px; margin-bottom:4px; border-radius:14px; border:1px solid #c9d8ec;
+  background:repeating-radial-gradient(circle at 110% 190%,transparent 0 10px,#6a90c818 11px 12px),linear-gradient(100deg,#fff,#e3edff);
+  box-shadow:0 3px 8px #1e427007;
+}
+.priorities .primary .icon { background:#334f90; color:white; border-radius:50%; box-shadow:0 0 0 4px #e5edfd; margin-right:5px; }
+.priorities .next-card:not(.primary) .icon { background:none; color:#536989; }
+.priorities .next-card:not(.primary) .btn { border:none; background:none; color:var(--accent); }
+.priorities .detail { overflow-wrap:anywhere; }
+#tasks { margin-top:20px; }
+#tasks:first-child { margin-top:0; }
+#tasks .stage { border:none; border-radius:10px; box-shadow:0 0 0 1px #dfe6f0; }
+#tasks .stage-head { background:#eef2f8; }
+#tasks .stage-head:hover { background:#e6edfa; }
+#tasks .task { border-bottom-style:solid; }
+.planner { background:white; border-radius:16px; padding:15px 17px; box-shadow:0 4px 18px #1c355809,0 0 0 1px #2637630d; }
+.month-link { display:flex; align-items:center; gap:8px; border:0; background:none; width:100%; padding:0; cursor:pointer; font-weight:600; }
+.month-link svg:last-child { margin-left:auto; color:#6278a5; }
+.month-link:hover { color:var(--accent); }
+.mini-month { display:grid; grid-template-columns:repeat(7,1fr); place-items:center; margin:12px 0 17px; gap:3px; font:13px/27px var(--font); font-variant-numeric:tabular-nums; }
+.mini-month span { color:#7584a0; font-size:12px; }
+.mini-month time { width:27px; text-align:center; }
+.mini-month [aria-current] { color:white; background:#365ba4; border-radius:50%; box-shadow:0 2px 5px #345eaa40; }
+.planner h2 { border-top:1px solid var(--divider); padding-top:14px; font-size:15px; }
+.planner .card { border:0; box-shadow:none; padding:0 !important; }
+.planner .empty { text-align:left; padding:14px 0; }
+.planner .empty .title { font-size:14px; font-weight:400; }
+.planner .deadline-row { gap:7px; }
+@container (max-width:860px) {
+  .desk { grid-template-columns:minmax(0,1fr); }
+  .mini-month { max-width:360px; }
+  .metrics button { padding:12px; gap:9px; }
+}
+@container (max-width:650px) {
+  .dashboard > .page-head { margin-bottom:0; border-radius:14px 14px 0 0; padding:16px 16px 102px;
+    background:linear-gradient(#e3ebff calc(100% - 110px),transparent calc(100% - 72px)),url('./campus.svg') right bottom / auto 110px no-repeat,#e3ebff; }
+  .metrics { grid-template-columns:repeat(2,1fr); }
+  .metrics button { padding:9px 12px; font-size:12px; }
+  .metrics strong { font-size:21px; }
+  .metrics button:nth-child(3)::before { display:none; }
+  .completion { width:28px; height:28px; }
+  .mini-month { margin-inline:auto; }
+}

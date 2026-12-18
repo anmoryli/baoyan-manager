@@ -443,23 +443,14 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .hr-text { display: flex; align-items: center; gap: 12px; color: var(--text-3); font-size: 12px; margin: 14px 0; }
 .hr-text::before, .hr-text::after { content: ''; flex: 1; height: 1px; background: var(--divider); }
 
-/* 工作台：第一格看进度，其他三格直接进入对应页面。 */
+
 
 button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.overview { display:grid; grid-template-columns:1.3fr repeat(3,1fr); gap:8px; margin-bottom:14px }
-.summary { position:relative; text-align:left; display:grid; padding:10px 14px; gap:2px; background:white; border:1px solid var(--border); border-radius:var(--radius); color:var(--text-2); font:inherit; font-size:13px; cursor:pointer }
-.summary strong { font-size:28px; line-height:1.3; color:var(--accent-hover); font-variant-numeric:tabular-nums }
-.summary svg { position:absolute; right:14px; bottom:20px; color:var(--accent) }
-.progress-tile { background:#294270; color:white }
-.progress-tile strong { color:white }
-.meter { height:4px; background:#ffffff38; border-radius:4px; overflow:hidden }
-.meter i { display:block; height:100%; background:#ffc597 }
 .daily { margin-bottom:20px }
 .due-list { max-height:180px; overflow:auto }
 .due-list button, .board button { display:flex; align-items:center; text-align:left; width:100%; gap:10px; padding:10px; background:white; font:inherit; color:inherit; border:0; border-top:1px solid var(--divider); cursor:pointer; overflow-wrap:anywhere }
-.summary:hover, .board button:hover, .due-list button:hover { box-shadow:var(--shadow); border-color:var(--accent) }
+.board button:hover, .due-list button:hover { box-shadow:var(--shadow); border-color:var(--accent) }
 .due-list button:hover, .board button:hover { background:var(--accent-soft) }
-@media(max-width:960px){ .overview { grid-template-columns:repeat(2,1fr) } }
 
 /* 状态栏在窄窗口自动换行。 */
 .board { display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px }
@@ -486,13 +477,6 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .page-head { padding-bottom:12px; border-bottom:1px solid var(--border) }
 .page-actions { max-width:100% }
 
-/* 同一组行动共用外框，每行只保留分隔线。 */
-.stack:has(> .next-card) { gap:0; background:white; border:1px solid var(--border); border-radius:10px }
-.stack > .next-card { border:0; border-radius:0; box-shadow:none }
-.stack > .next-card:first-child { border-top-left-radius:10px; border-top-right-radius:10px }
-.stack > .next-card:last-child { border-bottom-left-radius:10px; border-bottom-right-radius:10px }
-.stack > .next-card + .next-card { border-top:1px solid var(--divider) }
-.stack > .next-card:hover { background:var(--surface-2) }
 .card-title { color:var(--text); line-height:1.55 }
 .page-head .small.muted { letter-spacing:.1em }
 .deadline-when,.cal-day,.stat .num,.table { font-variant-numeric:tabular-nums }
@@ -518,21 +502,14 @@ button:focus-visible, [role="button"]:focus-visible { outline: 2px solid var(--a
 .cal-day:hover { background:var(--accent-soft) }
 
 /* 校园横幅左侧留给文字，右侧钟楼按原比例显示。 */
-.main-inner:has(> .overview) > .page-head,.welcome-cover {
+.dashboard > .page-head,.welcome-cover {
   background:linear-gradient(90deg,#e3ebff 38%,transparent 78%),url('./campus.svg') right bottom / auto 100% no-repeat,#e3ebff;
   border:0; border-radius:14px; padding:18px 22px; display:block; margin-bottom:12px
 }
-.main-inner:has(> .overview) .page-actions { margin-top:12px }
-.main-inner:has(> .overview) .page-head .grow,.welcome-cover .page-desc { max-width:61% }
-.overview ~ .section-title { font-size:17px; font-weight:600; color:var(--text); margin:14px 0 8px }
-.summary { transition:transform .18s,box-shadow .18s }
-.summary:hover { transform:translateY(-2px) }
-.summary strong { font:400 28px/1.18 'Segoe UI',sans-serif; font-variant-numeric:tabular-nums; letter-spacing:-.025em }
-.summary svg { color:var(--text-3); right:14px; bottom:14px; transition:transform .16s }
-.summary:hover svg { transform:translateX(3px); color:var(--accent) }
+.dashboard .page-actions { margin-top:12px }
+.dashboard .page-head .grow,.welcome-cover .page-desc { max-width:61% }
 .next-card { cursor:pointer; align-items:center }
 
-.next-card.primary .icon { background:var(--accent); color:white }
 .stage-head { background:#fcfdff }
 .deadline-when { background:var(--accent-soft); border-radius:10px; padding:5px }
 
@@ -550,20 +527,16 @@ main:not(.main) summary { color:var(--accent); font-weight:700 }
 @container (max-width:850px) {
   .split,.manual,.layout-panel { grid-template-columns:minmax(0,1fr) !important }
   .manual-toc { position:static }
-  .overview { grid-template-columns:repeat(2,minmax(0,1fr)) }
   .main-inner:not(.advisor) { padding-inline:20px }
 }
 @container (max-width:650px) {
   .form-grid,.grid-2,.grid-3 { grid-template-columns:minmax(0,1fr) }
   .form-grid > * { grid-column:1 !important }
   .main-inner { padding:18px 14px 40px }
-  .main-inner:has(> .overview) > .page-head,.welcome-cover { background-image:linear-gradient(#e3ebff calc(100% - 110px),transparent calc(100% - 73px)),url(./campus.svg); background-size:100% 100%,auto 110px; padding:18px 16px 105px }
-  .main-inner:has(> .overview) .page-head .grow,.welcome-cover .page-desc { max-width:none }
+  .dashboard > .page-head,.welcome-cover { background-image:linear-gradient(#e3ebff calc(100% - 110px),transparent calc(100% - 73px)),url(./campus.svg); background-size:100% 100%,auto 110px; padding:18px 16px 105px }
+  .dashboard .page-head .grow,.welcome-cover .page-desc { max-width:none }
   .next-card,.row,.consent-card { flex-wrap:wrap }
   .next-card .grow { flex:1 1 175px }
-  .summary { padding:12px }
-  .summary strong { font-size:24px }
-  .summary svg { right:8px; bottom:12px }
   .advisor-body { grid-template-columns:100%; grid-template-rows:minmax(0,22%) minmax(0,1fr) }
   .advisor-history { padding:6px; overflow:auto }
   .main-inner.advisor { padding:10px 0 0 }

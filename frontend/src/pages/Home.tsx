@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, ArrowRight, Bell, Calendar, CheckCircle2, ChevronDown, ChevronRight, Compass, ExternalLink, FileWarning, Plus, Trash2, User, X } from 'lucide-react'
+import { Bookmark, FolderOpen, Layers, AlertTriangle, ArrowRight, Bell, Calendar, CheckCircle2, ChevronDown, ChevronRight, Compass, ExternalLink, FileWarning, Plus, Trash2, User, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { useApp } from '../state'
 import { openExternal } from '../lib/bridge'
@@ -135,6 +135,8 @@ export default function Home() {
   const greet = hour < 6 ? '夜深了' : hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好'
   const visibleStages = useMemo(() => stages.filter((s) => showSkipped || !skipped.includes(s.key)), [stages, skipped, showSkipped])
   const today = new Date()
+  // 周一是第一列，只给本月一号指定起始列，后面的日期自动换行。
+  const offset = (new Date(today.getFullYear(), today.getMonth(), 1).getDay() + 6) % 7
   const todayLabel = `${today.getMonth() + 1}月${today.getDate()}日 ${weekday(`${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`)}`
 
   // 日期按电脑本地时间比较，跳过的阶段不计入进度。
@@ -148,7 +150,7 @@ export default function Home() {
   if (loading) return <Loading large />
 
   return (
-    <div className="main-inner">
+    <div className="main-inner dashboard">
       <div className="page-head">
         <div className="grow">
           <h1>
@@ -170,136 +172,147 @@ export default function Home() {
         </div>
       </div>
 
-      <div className="overview">
-        <button className="summary progress-tile" onClick={() => document.getElementById('tasks')?.scrollIntoView()}>
-          <span>任务进度</span><strong>{percent}%</strong>
-          <span className="meter"><i style={{ width: percent + '%' }} /></span>
+      <div className="metrics">
+        <button onClick={() => document.getElementById('tasks')?.scrollIntoView()}>
+          <span className="completion" style={{ background: 'conic-gradient(#ffd096 ' + percent + '%, #ffffff33 0)' }} aria-hidden="true" />
+          <span>任务进度<strong>{percent}%</strong></span>
         </button>
-        <button className="summary" onClick={() => nav('/applications')}><span>进行中的申请</span><strong>{stats.active_applications ?? 0}</strong><ArrowRight size={16}/></button>
-        <button className="summary" onClick={() => nav('/materials')}><span>材料库文件</span><strong>{stats.materials ?? 0}</strong><ArrowRight size={16}/></button>
-        <button className="summary" onClick={() => nav('/notices?favorite=1')}><span>收藏的通知</span><strong>{stats.favorites ?? 0}</strong><ArrowRight size={16}/></button>
+        <button onClick={() => nav('/applications')}><Layers /><span>进行中的申请<strong>{stats.active_applications ?? 0}</strong></span></button>
+        <button onClick={() => nav('/materials')}><FolderOpen /><span>材料库文件<strong>{stats.materials ?? 0}</strong></span></button>
+        <button onClick={() => nav('/notices?favorite=1')}><Bookmark /><span>收藏的通知<strong>{stats.favorites ?? 0}</strong></span></button>
       </div>
-      {due.length > 0 && <section className="card daily">
-        <h2>今日待办 · {due.length}</h2>
-        <div className="due-list">{due.map(t => (
-          <button key={t.id} onClick={() => locateTask(t.id)}>
-            <span className={cx('tag', t.due_date === day ? 'info' : 'err')}>{t.due_date === day ? '今天' : '逾期 ' + t.due_date}</span>
-            <span className="grow">{t.title}</span><ChevronRight size={15}/>
-          </button>
-        ))}</div>
-      </section>}
-
-      {reminders && reminders.missed_count > 0 && (
-        <div style={{ marginBottom: 14 }}>
-          <Callout tone="warn" icon={<AlertTriangle size={16} />} action={<button className="btn sm" onClick={() => nav('/schedule?tab=mail')}>查看并补发</button>}>
-            程序关闭期间有 <b>{reminders.missed_count}</b> 条提醒错过了发送时间。
-          </Callout>
-        </div>
-      )}
-
-      <div className="section-title">下一步</div>
-      <div className="stack">
-        {cards.slice(0, 4).map((c, i) => (
-          <div key={c.id} className={cx('next-card', i === 0 && 'primary')} onClick={() => act(c)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && act(c)} data-card-kind={c.kind}>
-            <div className="icon">{KIND_ICON[c.kind] || <Compass size={18} />}</div>
-            <div className="grow">
-              <div className="title">{c.title}</div>
-              <div className="detail">{c.detail}</div>
-            </div>
-            <button className={cx('btn', i === 0 ? 'primary' : '')} onClick={(e) => { e.stopPropagation(); act(c) }}>
-              {c.cta} <ArrowRight size={13} />
-            </button>
-          </div>
-        ))}
-      </div>
-
-      <div className="split" style={{ marginTop: 24, gridTemplateColumns: '1fr 300px' }}>
-        <div id="tasks">
-          <div className="row" style={{ marginBottom: 10 }}>
-            <h2 style={{ flex: 1 }}>任务清单</h2>
-            <span className="muted small">
-              已完成 {done} / {tasks.length}
-            </span>
-            {skipped.length > 0 && (
-              <button className="btn sm ghost" onClick={() => setShowSkipped((s) => !s)}>
-                {showSkipped ? '隐藏已跳过的阶段' : `显示已跳过的阶段（${skipped.length}）`}
+      <div className="desk">
+        <div className="agenda">
+          {due.length > 0 && <section className="card daily">
+            <h2>今日待办 · {due.length}</h2>
+            <div className="due-list">{due.map(t => (
+              <button key={t.id} onClick={() => locateTask(t.id)}>
+                <span className={cx('tag', t.due_date === day ? 'info' : 'err')}>{t.due_date === day ? '今天' : '逾期 ' + t.due_date}</span>
+                <span className="grow">{t.title}</span><ChevronRight size={15}/>
               </button>
-            )}
-          </div>
-          <p className="muted small" style={{ marginTop: -6, marginBottom: 12 }}>
-            按阶段推进。可以跳过不需要的阶段，也可以多校并行；每条任务都可以改。
-          </p>
-          {visibleStages.map((s) => {
-            const isOpen = !!open[s.key]
-            const isSkipped = skipped.includes(s.key)
-            return (
-              <div className="stage" key={s.key}>
-                <div className="stage-head" onClick={() => setOpen((o) => ({ ...o, [s.key]: !o[s.key] }))}>
-                  {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
-                  <b style={{ flex: 1 }}>
-                    {s.key}
-                    {isSkipped && <span className="tag" style={{ marginLeft: 8 }}>已跳过</span>}
-                  </b>
-                  <div className="progress" title={`${s.done}/${s.total}`}>
-                    <i style={{ width: `${s.total ? (s.done / s.total) * 100 : 0}%` }} />
-                  </div>
-                  <span className="small dim nowrap">
-                    {s.done}/{s.total}
-                  </span>
+            ))}</div>
+          </section>}
+
+          {reminders && reminders.missed_count > 0 && (
+            <div style={{ marginBottom: 14 }}>
+              <Callout tone="warn" icon={<AlertTriangle size={16} />} action={<button className="btn sm" onClick={() => nav('/schedule?tab=mail')}>查看并补发</button>}>
+                程序关闭期间有 <b>{reminders.missed_count}</b> 条提醒错过了发送时间。
+              </Callout>
+            </div>
+          )}
+
+          {cards.length > 0 && <h2>下一步</h2>}
+          <div className="priorities">
+            {cards.slice(0, 4).map((c, i) => (
+              <div key={c.id} className={cx('next-card', i === 0 && 'primary')} onClick={() => act(c)} role="button" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && act(c)} data-card-kind={c.kind}>
+                <div className="icon">{KIND_ICON[c.kind] || <Compass size={18} />}</div>
+                <div className="grow">
+                  <div className="title">{c.title}</div>
+                  <div className="detail">{c.detail}</div>
                 </div>
-                {isOpen && (
-                  <div className="stage-body">
-                    <div className="small muted" style={{ padding: '6px 0 8px' }}>
-                      <Term>{s.key === '正式填报' ? '正式填报' : s.key === '夏令营' ? '夏令营' : s.key === '预推免' ? '预推免' : s.key === '待录取确认' ? '待录取' : s.key === '本校推免资格准备' ? '推免资格' : s.key}</Term>
-                      ：{s.desc}
-                      {s.official_url && (
-                        <button className="btn-link" style={{ marginLeft: 6 }} onClick={() => openExternal(s.official_url!)}>
-                          {s.official_label} <ExternalLink size={11} />
-                        </button>
+                <button className={cx('btn', i === 0 ? 'primary' : '')} onClick={(e) => { e.stopPropagation(); act(c) }}>
+                  {c.cta} <ArrowRight size={13} />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div id="tasks">
+            <div className="row" style={{ marginBottom: 10 }}>
+              <h2 style={{ flex: 1 }}>任务清单</h2>
+              <span className="muted small">
+                已完成 {done} / {tasks.length}
+              </span>
+              {skipped.length > 0 && (
+                <button className="btn sm ghost" onClick={() => setShowSkipped((s) => !s)}>
+                  {showSkipped ? '隐藏已跳过的阶段' : `显示已跳过的阶段（${skipped.length}）`}
+                </button>
+              )}
+            </div>
+            <p className="muted small" style={{ marginTop: -6, marginBottom: 12 }}>
+              按阶段推进。可以跳过不需要的阶段，也可以多校并行；每条任务都可以改。
+            </p>
+            {visibleStages.map((s) => {
+              const isOpen = !!open[s.key]
+              const isSkipped = skipped.includes(s.key)
+              return (
+                <div className="stage" key={s.key}>
+                  <div className="stage-head" onClick={() => setOpen((o) => ({ ...o, [s.key]: !o[s.key] }))}>
+                    {isOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                    <b style={{ flex: 1 }}>
+                      {s.key}
+                      {isSkipped && <span className="tag" style={{ marginLeft: 8 }}>已跳过</span>}
+                    </b>
+                    <div className="progress" title={`${s.done}/${s.total}`}>
+                      <i style={{ width: `${s.total ? (s.done / s.total) * 100 : 0}%` }} />
+                    </div>
+                    <span className="small dim nowrap">
+                      {s.done}/{s.total}
+                    </span>
+                  </div>
+                  {isOpen && (
+                    <div className="stage-body">
+                      <div className="small muted" style={{ padding: '6px 0 8px' }}>
+                        <Term>{s.key === '正式填报' ? '正式填报' : s.key === '夏令营' ? '夏令营' : s.key === '预推免' ? '预推免' : s.key === '待录取确认' ? '待录取' : s.key === '本校推免资格准备' ? '推免资格' : s.key}</Term>
+                        ：{s.desc}
+                        {s.official_url && (
+                          <button className="btn-link" style={{ marginLeft: 6 }} onClick={() => openExternal(s.official_url!)}>
+                            {s.official_label} <ExternalLink size={11} />
+                          </button>
+                        )}
+                      </div>
+                      {s.tasks.map((t) => (
+                        <div className={cx('task', t.status === 'done' && 'done')} id={'task-' + t.id} key={t.id} style={highlight === t.id ? { background: 'var(--accent-soft)', borderRadius: 6 } : undefined}>
+                          <input type="checkbox" checked={t.status === 'done'} onChange={() => toggleTask(t)} style={{ marginTop: 4, accentColor: 'var(--accent)' }} aria-label={t.title} />
+                          <div className="title" onDoubleClick={() => setEditing({ ...t })}>
+                            {t.title}
+                            {t.description && <div className="desc">{t.description}</div>}
+                            {t.due_date && <div className="desc">建议完成：{friendlyDay(t.due_date)}</div>}
+                          </div>
+                          <button className="btn icon sm ghost" title="编辑" onClick={() => setEditing({ ...t })}>
+                            <span style={{ fontSize: 12 }}>改</span>
+                          </button>
+                          <button className="btn icon sm ghost" title="删除" onClick={() => removeTask(t)}>
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
+                      ))}
+                      {adding === s.key ? (
+                        <div className="row" style={{ marginTop: 8 }}>
+                          <input className="input sm" autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="任务内容" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addTask(s.key)} />
+                          <button className="btn sm primary" onClick={() => addTask(s.key)}>添加</button>
+                          <button className="btn sm ghost" onClick={() => setAdding(null)}>取消</button>
+                        </div>
+                      ) : (
+                        <div className="row" style={{ marginTop: 8 }}>
+                          <button className="btn sm ghost" onClick={() => { setAdding(s.key); setNewTitle('') }}>
+                            <Plus size={13} /> 添加任务
+                          </button>
+                          <span className="grow" />
+                          <button className="btn sm ghost" onClick={() => toggleSkip(s.key)}>
+                            {isSkipped ? '恢复此阶段' : '跳过此阶段'}
+                          </button>
+                        </div>
                       )}
                     </div>
-                    {s.tasks.map((t) => (
-                      <div className={cx('task', t.status === 'done' && 'done')} id={'task-' + t.id} key={t.id} style={highlight === t.id ? { background: 'var(--accent-soft)', borderRadius: 6 } : undefined}>
-                        <input type="checkbox" checked={t.status === 'done'} onChange={() => toggleTask(t)} style={{ marginTop: 4, accentColor: 'var(--accent)' }} aria-label={t.title} />
-                        <div className="title" onDoubleClick={() => setEditing({ ...t })}>
-                          {t.title}
-                          {t.description && <div className="desc">{t.description}</div>}
-                          {t.due_date && <div className="desc">建议完成：{friendlyDay(t.due_date)}</div>}
-                        </div>
-                        <button className="btn icon sm ghost" title="编辑" onClick={() => setEditing({ ...t })}>
-                          <span style={{ fontSize: 12 }}>改</span>
-                        </button>
-                        <button className="btn icon sm ghost" title="删除" onClick={() => removeTask(t)}>
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    ))}
-                    {adding === s.key ? (
-                      <div className="row" style={{ marginTop: 8 }}>
-                        <input className="input sm" autoFocus value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="任务内容" onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && addTask(s.key)} />
-                        <button className="btn sm primary" onClick={() => addTask(s.key)}>添加</button>
-                        <button className="btn sm ghost" onClick={() => setAdding(null)}>取消</button>
-                      </div>
-                    ) : (
-                      <div className="row" style={{ marginTop: 8 }}>
-                        <button className="btn sm ghost" onClick={() => { setAdding(s.key); setNewTitle('') }}>
-                          <Plus size={13} /> 添加任务
-                        </button>
-                        <span className="grow" />
-                        <button className="btn sm ghost" onClick={() => toggleSkip(s.key)}>
-                          {isSkipped ? '恢复此阶段' : '跳过此阶段'}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )
-          })}
+                  )}
+                </div>
+              )
+            })}
+          </div>
         </div>
-
-        <div>
-          <h2 style={{ marginBottom: 10 }}>近期截止</h2>
+        <div className="planner">
+          <button className="month-link" onClick={() => nav('/schedule')} title="打开保研日程">
+            <Calendar size={17} />{today.getFullYear()} 年 {today.getMonth() + 1} 月<ArrowRight size={16} />
+          </button>
+          <div className="mini-month">
+            {Array.from('一二三四五六日', d => <span key={d}>{d}</span>)}
+            {Array.from({ length: new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate() }, (_, i) => {
+              return <time key={i} style={i === 0 ? { gridColumnStart: offset + 1 } : undefined}
+                aria-current={today.getDate() === i + 1 ? 'date' : undefined}>{i + 1}</time>
+            })}
+          </div>
+          <h2>近期截止</h2>
           <div className="card" style={{ padding: '6px 16px' }}>
             {upcoming.length === 0 ? (
               <Empty title="暂无临近节点" desc="从通知创建申请后，报名起止会自动加入日程。" />
