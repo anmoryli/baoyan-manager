@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>保研全流程管理 · 软件需求规格说明书</title>
+<style>
+:root{--ink:#143d3a;--leaf:#155e50;--muted:#506864;--paper:#fbf9f2;--line:#d8e0d8;--orange:#994225;--song:'STZhongsong','Songti SC','Noto Serif CJK SC',SimSun,serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.78 'Segoe UI','PingFang SC','Microsoft YaHei UI','Noto Sans SC',sans-serif}
+header,main,footer{width:min(1140px,91%);margin:auto}
+a{color:var(--leaf);text-underline-offset:4px}
+a:hover{color:var(--orange)}
+:focus-visible{outline:3px solid #cc6c35;outline-offset:3px}
+h1,h2,h3,h4,p,ul,ol,dl,dd{margin:0}
+h1,h2,h3{font-family:var(--song);font-weight:500;line-height:1.35;text-wrap:balance}
+p{color:var(--muted)}
+header,footer,.brand,.actions,.tools,.heading,nav,.line{display:flex;align-items:center}
+header,footer,.tools,.line{justify-content:space-between;gap:12px}
+header{min-height:78px}
+.brand{font:600 21px var(--song);text-decoration:none;gap:10px}
+.brand svg{width:36px}
+button,input,select{font:inherit;color:inherit}
+button,select,summary{cursor:pointer}
+.actions{gap:10px}
+button,.actions a{background:transparent;text-decoration:none;font-size:14px;border:1px solid #cbd7cc;border-radius:28px;padding:6px 17px}
+button:hover,.actions a:hover{background:white}
+.actions button{background:var(--leaf);color:white;border-color:var(--leaf)}
+.cover{position:relative;isolation:isolate;border-radius:24px;overflow:hidden;background:#e1efe5}
+.cover>svg{position:absolute;right:0;bottom:0;z-index:-1;width:63%;height:100%}
+.intro{padding:48px;background:linear-gradient(90deg,#e1efe5 0 35%,transparent 70%)}
+.eyebrow{display:flex;align-items:center;gap:10px;color:var(--leaf);letter-spacing:.12em;font-size:13px;font-weight:600;margin-bottom:12px}
+.eyebrow:before{content:'';width:26px;height:2px;background:#c3774c}
+h1{font-size:clamp(40px,4.2vw,58px);line-height:1.26}
+h1 em{font-style:normal;position:relative}
+h1 em:after{content:'';position:absolute;left:0;right:0;bottom:-6px;height:9px;border-top:4px solid #e4a666;border-radius:50%;transform:rotate(-2deg)}
+.intro p{max-width:min(46%,26em);margin:20px 0;text-wrap:balance}
+small,.caption{font-size:13px;color:var(--muted)}
+nav{position:sticky;top:0;z-index:2;gap:24px;background:var(--paper);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:thin;white-space:nowrap}
+nav a{color:var(--muted);font-size:14px;padding:15px 0 12px;text-decoration:none;border-bottom:3px solid transparent}
+nav a[aria-current]{border-color:var(--leaf);color:var(--leaf);font-weight:600}
+section{margin-block:58px;min-width:0}
+.heading{gap:16px;margin-bottom:17px}
+.heading span{font:italic 25px Georgia,serif;color:var(--orange)}
+h2{font-size:clamp(28px,3vw,37px)}
+h3{font-size:23px;margin:26px 0 10px}
+p+p{margin-top:8px}
+.lead{max-width:54em;margin-bottom:18px}
+.columns{display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.columns>div{min-width:0}
+ul,ol{padding-left:1.35em}
+li+li{margin-top:5px}
+li::marker{color:var(--orange)}
+.panel{background:#fffefa;border-radius:16px;border:1px solid #e1e7de;overflow:hidden;margin:16px 0}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:14px;line-height:1.72;text-align:left}
+th{font-size:13px;color:#355d51;background:#e9f0e7;font-weight:600}
+td,th{vertical-align:top;padding:12px 15px;overflow-wrap:anywhere}
+td{border-top:1px solid #e4e8df}
+td:first-child{font-weight:600}
+tr:target,details:target{background:#fff0cf}
+.id{white-space:nowrap;color:var(--leaf);font-size:13px;font-weight:600;font-variant-numeric:tabular-nums}
+.chip{display:inline-block;background:#e5efe8;border-radius:6px;padding:1px 7px;font-size:12px;color:#1a5647;white-space:nowrap}
+.proposed{color:#873b21;background:#f9e7cd}
+.rail{padding:23px 26px;background:#153f38;color:#fffaf0;border-radius:16px;margin-top:22px}
+.rail p{color:#e1eee6;font-size:15px}
+.rail b{color:#ffd69d}
+.rail h3{margin-top:0}
+.path{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:15px;margin:14px 0}
+.path span{background:#e4eee7;padding:5px 11px;border-radius:7px}
+.path i{font-style:normal;color:#a45631}
+.rail .path span{background:#ffffff14}
+.rail .path i{color:#f8c88d}
+details{border-bottom:1px solid #cfdbd3}
+summary{display:flex;align-items:center;gap:16px;padding:16px 0;list-style:none;font-weight:600}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';font:20px/27px Arial,sans-serif;width:27px;text-align:center;background:#e5ede3;border-radius:50%;margin-left:auto;flex:none}
+details[open] summary:after{content:'−';color:white;background:#175f50}
+details dl{display:grid;grid-template-columns:105px 1fr;gap:8px 12px;padding:0 28px 18px 0;font-size:15px}
+dt{color:var(--muted)}
+dd{overflow-wrap:anywhere}
+.tools{flex-wrap:wrap;justify-content:flex-start;font-size:14px;margin:22px 0 12px}
+.tools input,.tools select{min-width:0;border:1px solid #cad8cd;border-radius:11px;padding:8px 12px;background:#fffefa}
+.tools input{flex:1 1 230px}
+.tools select{max-width:100%}
+output{color:var(--leaf);font-weight:600}
+.note{border-left:3px solid #c57741;background:#f7ecdc;padding:14px 18px;color:#653922;font-size:14px;border-radius:0 10px 10px 0;margin:17px 0}
+.spec td:nth-child(2) strong{display:block;margin-bottom:3px}
+.spec td:nth-child(3){color:#36564f}
+.spec td:last-child a{display:inline-block;margin-right:5px}
+.refs{font-size:14px;line-height:1.85}
+footer{border-top:1px solid var(--line);padding:20px 0 34px;font-size:14px}
+[hidden]{display:none!important}
+@media screen and (max-width:940px){
+ .intro{padding:32px}.cover>svg{width:64%;height:auto}
+ .columns{gap:18px}
+ nav{gap:18px}
+}
+@media screen and (max-width:760px){
+ html{scroll-padding-top:62px}
+ body{font-size:15px}
+ header{min-height:65px}.brand{font-size:17px;gap:6px}.brand svg{width:30px}
+ .actions a{display:none}.actions button{font-size:13px;padding:5px 12px}
+ .intro{padding:22px 20px 0;background:none}
+ h1{font-size:clamp(30px,8vw,44px)}
+ .intro p{max-width:none;margin:16px 0 10px}
+ .cover>svg{position:relative;width:100%;display:block}
+ section{margin:38px 0}.heading{gap:10px}h3{font-size:21px}
+ .columns{grid-template-columns:1fr;gap:0}
+ .panel{background:none;border:0;border-radius:0}
+ table,tbody,tr,td{display:block}
+ thead{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+ tr{padding:10px 14px;background:#fffefa;border:1px solid var(--line);border-radius:13px}
+ tr+tr{margin-top:10px}
+ td{padding:6px 0;border:0}
+ td+td{border-top:1px solid #e4e8df}
+ td:before{content:attr(data-label);display:block;color:var(--muted);font-size:12px;font-weight:400;margin-bottom:3px}
+ .line{flex-wrap:wrap}
+ .rail{padding:20px}details dl{grid-template-columns:1fr;padding:0 0 16px;gap:4px}
+ dt{font-size:13px;margin-top:5px}
+ summary{gap:10px}
+ .tools{gap:8px}.tools select{flex:1}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@page{size:A4;margin:15mm}
+@media print{
+ body{background:white;font-size:10.5pt;line-height:1.55}
+ header,main,footer{width:100%}
+ nav,.actions,.tools,.line button,summary:after,footer a{display:none}
+ header{min-height:45px}.cover,.rail,th,.chip{print-color-adjust:exact}
+ .intro{padding:25px}.intro p{margin:12px 0}h1{font-size:30pt}h2{font-size:21pt}h3{font-size:16pt}
+ section{margin-block:24px}.panel{overflow:visible;border:0}
+ table,details dl,.rail p,.refs,.note{font-size:9.5pt}
+ td,th{padding:7px}tr,details,.rail,.note{break-inside:avoid}
+ .heading,h3,summary,.lead{break-after:avoid}
+ .columns{display:block}.spec tr[hidden]{display:table-row!important}
+ #none{display:none!important}
+}
+</style></head><body id="top"><header><a href="#top" class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#155e50"/><path d="M6 16 34 8 26 32 19 24 13 29 14 21Z" fill="#fff5da"/><path d="m14 21 20-13-15 16-6 5Z" fill="#f4b775"/></svg>保研这一路</a>
+<div class="actions"><a href="#requirements">查找需求</a><button id="print">打印 / 存为 PDF</button></div></header><main>
+<div class="cover"><div class="intro"><div class="eyebrow">保研全流程管理 · 需求评审稿</div><h1>软件需求<br><em>规格说明书</em></h1><p>从大一了解本校规则，到毕业年级确认去向。围绕学生每一步要做的事，说明系统应提供什么、怎样判断做到了。</p><small>Windows 学生端与配套服务　·　2026 年 12 月</small></div><!-- 校园插画用矢量图绘制，缩放和打印都能保持清晰。 -->
+<svg viewBox="0 0 710 470" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+<defs>
+<linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#e1efe5"/><stop offset="1" stop-color="#fbe2af"/></linearGradient>
+<linearGradient id="veil"><stop stop-color="#e1efe5"/><stop offset="1" stop-color="#e1efe5" stop-opacity="0"/></linearGradient>
+<pattern id="w" width="22" height="34" patternUnits="userSpaceOnUse"><path d="M5 27V12a6 6 0 0 1 12 0v15Z" fill="#32615b"/><path d="M11 6v21M5 16h12" stroke="#ffdda2" stroke-width="1.5"/></pattern>
+<g id="tree"><path fill="currentColor" d="M0 0Q-62 126 0 122 59 125 0 0Z"/><path d="M0 45v98M-14 84l14 14 12-28" fill="none" stroke="#264e47" stroke-width="3"/></g>
+<g id="hall"><path fill="#edb279" d="M0 234h193v100H0z"/><path fill="#fff1ce" d="M0 239h193v10H0z"/><path fill="url(#w)" d="M2 239h188v68H2z"/><path fill="#29504d" d="m-8 235 23-28h155l28 28z"/><path d="M8 215h168" stroke="#518073" stroke-width="3"/></g>
+</defs>
+<rect width="710" height="470" fill="url(#dawn)"/>
+<circle cx="514" cy="161" r="107" fill="#f5c47b"/>
+<path d="M83 134h202q-29-7-67-7-17-28-53-5-46 1-82 12m400 6h199q-18-8-71-9-35-32-60-1-37 2-68 10" fill="#fffae8"/>
+<path d="M0 245Q96 140 252 206T504 191Q640 135 710 192V470H0" fill="#bad3bc"/>
+<path d="M0 257q93-72 195-21t264-8q78-40 251-14v256H0" fill="#83a998"/>
+<g stroke="#28554d" stroke-width="2.3" fill="none" stroke-linecap="round"><path d="m472 109q8 0 12 5 3-7 12-9m14-23q5 0 9 4 3-5 10-6m-15 43q6 0 9 4 3-6 10-6"/></g>
+<g transform="translate(9 9)">
+<use href="#hall" x="146"/><use href="#hall" x="435"/>
+<path d="M352 155h79v128h-79z" fill="#fff0ce"/><path d="M416 155h15v127h-15z" fill="#cf895e"/>
+<path d="M393 52v39" stroke="#28534e" stroke-width="3"/><path d="M393 53l33 9-33 9Z" fill="#c5643c"/>
+<path d="M341 157l28-31 23-48 22 48 28 31Z" fill="#1e4e4a"/><path d="M393 85l3 42 28 30h-22l-13-30Z" fill="#3e7365"/>
+<circle cx="392" cy="184" r="19" stroke="#335a53" stroke-width="5" fill="#fff4d6"/><path d="M392 170v14l9 6" fill="none" stroke="#243f3b" stroke-width="3"/>
+<path d="M277 258 392 200 508 258v72H277Z" fill="#244e4a"/>
+<path d="M267 257 392 205 518 257ZM276 260h234v7H276z" fill="#fff0cf"/>
+<path d="M301 250 392 214 485 250Z" fill="#da945e"/>
+<path d="M293 267v57m32-57v57m33-57v57m34-57v57m33-57v57m34-57v57m33-57v57" stroke="#ffebc1" stroke-width="13"/>
+<path d="M273 322h240v6H273zm-8 9h256v6H265zm-9 9h274v6H256z" fill="#f7cd90"/>
+</g>
+<path d="M0 334q160-80 313 25 184-13 397-60v171H0Z" fill="#87aa7a"/>
+<path d="M336 356h130Q285 396 626 470H312q-96-75 24-114" fill="#f5d9a2"/>
+<use href="#tree" transform="translate(174 171) scale(1.4)" color="#376d5c"/>
+<use href="#tree" transform="translate(239 250) scale(.86)" color="#54866a"/>
+<use href="#tree" transform="translate(589 203) scale(1.17)" color="#477357"/>
+<use href="#tree" transform="translate(664 113) scale(1.9)" color="#2e6052"/>
+<path d="M0 312q58-27 102 13 95-52 185 41-60 24-15 104H0ZM710 307q-50-42-90 7-54-6-65 31t-102 27q73 47 257 78Z" fill="#266052"/>
+<path d="M0 382q52-59 153-8 41-13 85 56 88-20 151 40H0zm710-12q-83-26-103 22-35-18-61 12l164 66Z" fill="#143f3b"/>
+<g fill="#ffd591"><circle cx="163" cy="383" r="4"/><circle cx="207" cy="412" r="3"/><circle cx="186" cy="409" r="3"/><circle cx="611" cy="411" r="3"/><circle cx="641" cy="390" r="4"/><circle cx="652" cy="410" r="3"/></g>
+<path d="M82 200q91 5 141-70c45-71-34-59-17-25s83-4 109-32" fill="none" stroke="#668e7d" stroke-width="2" stroke-dasharray="5 6"/>
+<path d="m277 56 88-30-38 80-12-31Z" fill="#fffdf2" stroke="#bccec0"/><path d="m315 75 50-49-61 40 1 23z" fill="#cc7042"/>
+<rect width="184" height="470" fill="url(#veil)"/>
+</svg>
+</div>
+</div>
+<nav aria-label="文档目录"><a href="#scope">范围与目标</a><a href="#stories">用户故事</a><a href="#journey">业务流程</a><a href="#cases">用例分析</a><a href="#requirements">功能需求</a><a href="#rules">业务规则</a><a href="#states">状态变化</a><a href="#data">数据与接口</a><a href="#quality">质量要求</a><a href="#trace">验收追踪</a><a href="#sources">依据与决策</a></nav>
+<section id="scope"><div class="heading"><span>01</span><h2>范围与目标</h2></div><p class="lead">这份说明书供学生代表、产品、设计、开发、测试和运营共同评审。学生应能在同一台电脑上分阶段准备、管理多份申请，准确找出下一项任务、缺少的材料和需要本人确认的事项。</p>
+<div class="columns"><div><h3>系统负责什么</h3><ul><li>维护个人档案、阶段任务、院校通知和材料版本。</li><li>管理多校申请、排版校验、文件导出、日程和提醒。</li><li>提供有来源的问答、授权管理和本机备份恢复。</li></ul></div>
+<div><h3>谁作最终决定</h3><ul><li>本科院校审核推荐资格，接收院校组织考核并确定接收结果。</li><li>学生在学校及研招网系统办理报名和确认，回到桌面端记录进度。</li><li>运营人员维护许可、公告和模型服务。学生决定材料用途与可选同步范围。</li></ul></div></div>
+<div class="rail"><h3>评审时怎样读这份文档</h3>
+<p><b>核心</b>是主流程和安全底线，<b>重要</b>影响效率和体验，<b>建议</b>单独评审后确定是否纳入交付。优先级是本稿建议，验收条件描述目标行为。</p>
+<p>“推免”指推荐免试攻读研究生，免去初试，仍须按接收单位要求参加考核。“批次”指夏令营、预推免、正式填报、复试等申请轮次。“待录取”指招生单位发出、等待学生本人确认的通知。</p></div></section>
+
+<section id="stories"><div class="heading"><span>02</span><h2>用户故事</h2></div><p class="lead">四年制本科按年级举例。五年制学生可按距毕业的时间选阶段。学生可以从实际所处的阶段开始，跳过已经完成或不适用的准备工作。</p>
+<p class="caption">编号说明　US 为用户故事，UC 为用例，FR 为功能需求，BR 为业务规则，NFR 为质量要求，AT 为验收组。点击带下划线的编号可跳转。</p><div class="panel"><table class=""><colgroup><col style="width:24%"><col style="width:50%"><col style="width:26%"></colgroup><thead><tr><th scope="col">编号与角色</th><th scope="col">我想完成的事</th><th scope="col">验收时关注</th></tr></thead><tbody>
+<tr id="US-01"><td data-label="编号与角色">US-01　大一新生</td><td data-label="我想完成的事">我想先摸清本校规则，知道这一学期该做什么。</td><td data-label="验收时关注"><a class="id" href="#UC-01">建立档案与阶段任务</a></td></tr>
+<tr id="US-02"><td data-label="编号与角色">US-02　大二学生</td><td data-label="我想完成的事">我想保留不同学期的成绩单和项目证明，申请时能选对版本。</td><td data-label="验收时关注"><a class="id" href="#UC-02">积累和复用个人材料</a></td></tr>
+<tr id="US-03"><td data-label="编号与角色">US-03　大三学生</td><td data-label="我想完成的事">我想找到符合方向的公告，顺着原文准备报名。</td><td data-label="验收时关注"><a class="id" href="#UC-03">从招生通知建立申请</a></td></tr>
+<tr id="US-04"><td data-label="编号与角色">US-04　同时申请多校的学生</td><td data-label="我想完成的事">我想给甲校和乙校分别准备材料，专用陈述只投给对应学校。</td><td data-label="验收时关注"><a class="id" href="#UC-04">并行准备多校申请并导出</a></td></tr>
+<tr id="US-05"><td data-label="编号与角色">US-05　申请季学生</td><td data-label="我想完成的事">我想同时看学校截止时间和自己的准备计划，错过提醒时能补查。</td><td data-label="验收时关注"><a class="id" href="#UC-05">跟进报名、复试和回复期限</a></td></tr>
+<tr id="US-06"><td data-label="编号与角色">US-06　准备面试的学生</td><td data-label="我想完成的事">我想知道本次申请还缺什么，并能核对回答依据。</td><td data-label="验收时关注"><a class="id" href="#UC-06">向 AI 助手核对材料和进度</a></td></tr>
+<tr id="US-07"><td data-label="编号与角色">US-07　毕业年级学生</td><td data-label="我想完成的事">我想区分复试通知和待录取通知，确认去向后还能查到毕业和入学任务。</td><td data-label="验收时关注"><a class="id" href="#UC-07">跟进正式填报、确认与入学</a></td></tr>
+<tr id="US-08"><td data-label="编号与角色">US-08　需要换机的学生</td><td data-label="我想完成的事">我想知道哪些信息会传出去，换电脑后能找回自己的资料。</td><td data-label="验收时关注"><a class="id" href="#UC-08">管理授权、备份与恢复</a></td></tr>
+<tr id="US-09"><td data-label="编号与角色">US-09　各年级学生</td><td data-label="我想完成的事">我想在排名波动、落选和等待通知时，找到具体可做的事和求助入口。</td><td data-label="验收时关注"><a class="id" href="#UC-09">阅读经验与缓解申请压力</a></td></tr></tbody></table></div></section>
+
+<section id="journey"><div class="heading"><span>03</span><h2>业务流程</h2></div><p>系统按七个阶段组织任务。本校资格准备与申请目标院校可以同时推进；具体批次以各院校当年通知为准。</p><div class="path"><span>本校推免资格准备</span><i aria-hidden="true">→</i><span>夏令营</span><i aria-hidden="true">→</i><span>预推免</span><i aria-hidden="true">→</i><span>正式填报</span><i aria-hidden="true">→</i><span>复试</span><i aria-hidden="true">→</i><span>待录取确认</span><i aria-hidden="true">→</i><span>归档</span></div><div class="panel"><table class=""><colgroup><col style="width:19%"><col style="width:42%"><col style="width:39%"></colgroup><thead><tr><th scope="col">阶段</th><th scope="col">学生在做什么</th><th scope="col">系统应留下什么</th></tr></thead><tbody>
+<tr><td data-label="阶段">大一至大二</td><td data-label="学生在做什么">读本校细则、核对课程与排名口径，积累语言成绩、科研或竞赛经历。</td><td data-label="系统应留下什么">个人档案、规则核对任务、按版本保留的成绩单与证明。</td></tr>
+<tr><td data-label="阶段">毕业前一年</td><td data-label="学生在做什么">选择方向、查导师与招生条件，跟进夏令营或预推免，准备推荐信、简历和陈述。</td><td data-label="系统应留下什么">收藏与原文、申请清单、材料缺口、导出文件和截止日。</td></tr>
+<tr><td data-label="阶段">毕业学年初</td><td data-label="学生在做什么">完成校内申请、公示核对与资格查询，按要求正式填报、参加考核、跟进候补与回复期限。</td><td data-label="系统应留下什么">区分校内和校外的任务、复试安排、单份申请的状态与结果。</td></tr>
+<tr><td data-label="阶段">确定去向至入学</td><td data-label="学生在做什么">核对拟录取公示，按录取单位要求完成体检、政审、调档、毕业和报到。</td><td data-label="系统应留下什么">最终去向、自定后续任务、可查询的归档申请与备份。</td></tr></tbody></table></div><div class="rail"><h3>纵向场景：同一份成绩单投两所学校</h3><p>甲校要求申请表放在材料首位，合成文件限 4 页。乙校要求提交原件压缩包。学生有一份通用成绩单和一份甲校专用陈述。</p><div class="path"><span>收藏两条通知</span><i aria-hidden="true">→</i><span>分别建申请</span><i aria-hidden="true">→</i><span>绑定版本</span><i aria-hidden="true">→</i><span>分别校验</span><i aria-hidden="true">→</i><span>按校导出</span><i aria-hidden="true">→</i><span>跟进回复</span></div><p><b>检查一</b>　乙校引用甲校陈述时被拒绝。甲校合成 6 页时，显示限额与实际页数，保留清单并提供修正入口。</p><p><b>检查二</b>　学生按院方要求调整至 4 页并通过校验，导出甲校 PDF。乙校导出的原件包仍保持自己的命名与顺序。两校回复期限分别可查。</p></div></section>
+
+<section id="cases"><div class="heading"><span>04</span><h2>用例分析</h2></div><div class="line"><p>按场景展开，查看前提、操作、异常和完成状态。</p><button id="expand">展开全部用例</button></div><details id="UC-01" open><summary><span class="id">UC-01</span>建立档案与阶段任务</summary><dl><dt>主要参与者</dt><dd>大一新生</dd><dt>前置条件</dt><dd>首次进入桌面端，已准备好激活码或登录邮箱。</dd><dt>主流程</dt><dd>学生验证设备，填写或跳过档案，检查七个阶段，给“查本院推免细则”设日期。</dd><dt>分支与异常</dt><dd>设备已满时先选旧设备解绑。档案不全时允许后补。</dd><dt>完成后</dt><dd>再次登录后能找到任务和已保存的档案，首页进度与任务一致。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-01">FR-01</a>　<a class="id" href="#FR-02">FR-02</a>　<a class="id" href="#FR-03">FR-03</a>　<a class="id" href="#FR-04">FR-04</a></dd></dl></details><details id="UC-02" ><summary><span class="id">UC-02</span>积累和复用个人材料</summary><dl><dt>主要参与者</dt><dd>大二学生</dd><dt>前置条件</dt><dd>已通过设备验证，本机有成绩单和其他证明文件。</dd><dt>主流程</dt><dd>学生导入材料，设置类别和适用范围，追加新版；预览后勾选需要写入档案的字段。</dd><dt>分支与异常</dt><dd>文件格式不支持时说明原因；提取结果有误时取消勾选，原档案保留。</dd><dt>完成后</dt><dd>新旧版本可区分，只有学生确认的字段写入档案。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-05">FR-05</a>　<a class="id" href="#FR-06">FR-06</a></dd></dl></details><details id="UC-03" ><summary><span class="id">UC-03</span>从招生通知建立申请</summary><dl><dt>主要参与者</dt><dd>大三学生</dd><dt>前置条件</dt><dd>已有可查询的通知，或已掌握目标院系的报名信息。</dd><dt>主流程</dt><dd>学生按地区、院校、专业、批次筛选，收藏通知，核对原文；选择学校、学院、方向，核实年份和批次后创建申请。</dd><dt>分支与异常</dt><dd>找不到匹配的公告时允许手工建申请。原文没有截止日时保留空值并提醒核实。</dd><dt>完成后</dt><dd>申请可从列表或看板打开，从通知创建的记录可回看来源。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-07">FR-07</a>　<a class="id" href="#FR-08">FR-08</a>　<a class="id" href="#FR-09">FR-09</a></dd></dl></details><details id="UC-04" ><summary><span class="id">UC-04</span>并行准备多校申请并导出</summary><dl><dt>主要参与者</dt><dd>同时申请多校的学生</dd><dt>前置条件</dt><dd>有两份申请、一份通用成绩单及一份甲校专用陈述。</dd><dt>主流程</dt><dd>分别绑定资料，设置必交项、顺序和页数；预览封面、目录、正文；选择导出方式并保存。</dd><dt>分支与异常</dt><dd>越范围引用时拒绝；发现必交缺项、超页或重名时显示修正入口，修正后重新校验。</dd><dt>完成后</dt><dd>两份申请各自保存顺序和版本，导出文件与本次选项一致。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-10">FR-10</a>　<a class="id" href="#FR-11">FR-11</a>　<a class="id" href="#FR-12">FR-12</a>　<a class="id" href="#FR-13">FR-13</a>　<a class="id" href="#FR-14">FR-14</a></dd></dl></details><details id="UC-05" ><summary><span class="id">UC-05</span>跟进报名、复试和回复期限</summary><dl><dt>主要参与者</dt><dd>申请季学生</dd><dt>前置条件</dt><dd>已有申请，或有一项个人计划。邮件提醒需要另行配置邮箱。</dd><dt>主流程</dt><dd>学生核对报名日期，新增模拟面试；在月历或列表查看，配置邮件并测试，完成后勾选。</dd><dt>分支与异常</dt><dd>邮箱未配置时显示设置入口；关机错过提醒后查看记录并选择补发。</dd><dt>完成后</dt><dd>能分辨院校事件与个人计划，能查到邮件是否发出。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-15">FR-15</a>　<a class="id" href="#FR-16">FR-16</a></dd></dl></details><details id="UC-06" ><summary><span class="id">UC-06</span>向 AI 助手核对材料和进度</summary><dl><dt>主要参与者</dt><dd>准备面试的学生</dd><dt>前置条件</dt><dd>设备有效，模型服务可用，学生已选定申请或材料。</dd><dt>主流程</dt><dd>学生从业务页带入上下文提问，逐段阅读回答，查看工具活动与来源；需要时从历史列表重开。</dd><dt>分支与异常</dt><dd>学生停止生成时保留已有文字；服务失败时显示重试入口，保留当前问题。</dd><dt>完成后</dt><dd>历史会话可找回；学生自行核实原文、确认是否采纳建议。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-17">FR-17</a>　<a class="id" href="#FR-18">FR-18</a>　<a class="id" href="#FR-19">FR-19</a></dd></dl></details><details id="UC-07" ><summary><span class="id">UC-07</span>跟进正式填报、确认与入学</summary><dl><dt>主要参与者</dt><dd>毕业年级学生</dd><dt>前置条件</dt><dd>学生已在校方或研招网查看当前资格、通知与回复期限。</dd><dt>主流程</dt><dd>学生在官方系统办理，回到桌面端分别更新申请状态和结果，记录最终去向，安排公示核查、毕业材料、调档与报到，完成后归档。</dd><dt>分支与异常</dt><dd>候补时保留其他申请和日程。校方信息有变化时由学生按原文更正记录。</dd><dt>完成后</dt><dd>已归档申请可回查，首页进行中统计移除该申请。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-20">FR-20</a>　<a class="id" href="#FR-21">FR-21</a></dd></dl></details><details id="UC-08" ><summary><span class="id">UC-08</span>管理授权、备份与恢复</summary><dl><dt>主要参与者</dt><dd>需要换机的学生</dd><dt>前置条件</dt><dd>设备已验证，能访问原数据和可写的备份位置。</dd><dt>主流程</dt><dd>学生查看待传字段，分别调整同步授权，创建本地备份，在目标设备验证后选择备份并确认恢复。</dd><dt>分支与异常</dt><dd>取消恢复时原数据不变。备份不可读时展示错误并保留可用数据。</dd><dt>完成后</dt><dd>可核对档案、申请、材料原件和授权状态，恢复前的副本可追溯。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-22">FR-22</a>　<a class="id" href="#FR-23">FR-23</a></dd></dl></details><details id="UC-09" ><summary><span class="id">UC-09</span>阅读经验与缓解申请压力</summary><dl><dt>主要参与者</dt><dd>各年级学生</dd><dt>前置条件</dt><dd>学生打开配套指南，或从学习支持入口进入。</dd><dt>主流程</dt><dd>按年级选择场景，阅读一条可执行建议，查看有出处的经验分享或学校心理中心信息。</dd><dt>分支与异常</dt><dd>来源过期时标记核验状态，允许返回原页面并继续查看本地内容。</dd><dt>完成后</dt><dd>学生能区分个人经历、招生政策和心理支持信息，无须提交个人心情。</dd><dt>关联需求</dt><dd><a class="id" href="#FR-24">FR-24</a>　<a class="id" href="#FR-25">FR-25</a>　<a class="id" href="#FR-26">FR-26</a></dd></dl></details></section>
+
+<section id="requirements"><div class="heading"><span>05</span><h2>功能需求</h2></div><p class="lead">每行是一条可单独评审的需求。右侧的用例和规则编号可以跳转，验收列可直接用来设计测试。优先级筛选只影响本表。</p>
+<div class="tools"><input type="search" id="find" placeholder="输入编号或关键词，如「专用」「待录取」" aria-label="查找功能需求"><select id="priority" aria-label="按优先级筛选"><option value="">全部优先级</option><option>核心</option><option>重要</option><option>建议</option></select><button id="clear">重置</button><output aria-live="polite" id="count">26 条</output></div><p id="none" hidden>没有匹配项，请换一个关键词或重置筛选。</p><div class="panel"><table class="spec"><colgroup><col style="width:12%"><col style="width:37%"><col style="width:37%"><col style="width:14%"></colgroup><thead><tr><th scope="col">编号 / 优先级</th><th scope="col">功能与目标行为</th><th scope="col">验收场景与预期结果</th><th scope="col">关联用例 / 规则</th></tr></thead><tbody>
+<tr id="FR-01"><td data-label="编号 / 优先级"><span class="id">FR-01</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>设备准入</strong>系统应支持激活码或邮箱登录，验证许可与本机绑定结果后开放学生工作区。</td><td data-label="验收场景与预期结果">已绑定两台时尝试绑定第三台，出现解绑指引；解绑旧机再绑定成功。撤销绑定后复验，工作区锁定。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-01">UC-01</a> <a class="id" href="#BR-01">BR-01</a></td></tr>
+<tr id="FR-02"><td data-label="编号 / 优先级"><span class="id">FR-02</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>档案与保存</strong>系统应将档案浏览和编辑分开。学生可填写学业、语言、科研、意向和联系信息。</td><td data-label="验收场景与预期结果">修改姓名后取消，原值不变；再次修改并保存，重启后读到新值。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-01">UC-01</a> <a class="id" href="#BR-02">BR-02</a></td></tr>
+<tr id="FR-03"><td data-label="编号 / 优先级"><span class="id">FR-03</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>阶段计划</strong>首次引导应允许跳过建档；系统应提供分阶段的默认任务，支持增删、改期、完成、跳过和恢复。</td><td data-label="验收场景与预期结果">四项任务完成两项，跳过只含一项未完成任务的阶段后显示 67%；恢复后回到 50%。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-01">UC-01</a> <a class="id" href="#BR-03">BR-03</a></td></tr>
+<tr id="FR-04"><td data-label="编号 / 优先级"><span class="id">FR-04</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>首页概览</strong>首页应按本机日期列出今天到期及已逾期的未完成任务，并提供申请、材料和收藏入口。</td><td data-label="验收场景与预期结果">创建昨天、今天、明天各一项任务，前两项出现；点击定位到任务，完成后从待办中移除。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-01">UC-01</a> <a class="id" href="#BR-03">BR-03</a></td></tr>
+<tr id="FR-05"><td data-label="编号 / 优先级"><span class="id">FR-05</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>材料库</strong>系统应接收 PDF、DOCX、TXT、CSV、XLSX 和支持的图片，保留原件、类别及版本记录。</td><td data-label="验收场景与预期结果">同一成绩单先后导入两版，均可找到；上传不支持的格式时提示原因，原版本仍可用。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-02">UC-02</a> <a class="id" href="#BR-06">BR-06</a></td></tr>
+<tr id="FR-06"><td data-label="编号 / 优先级"><span class="id">FR-06</span><br><span class="chip ">重要</span></td><td data-label="功能与目标行为"><strong>档案提取</strong>系统应展示材料中提取的候选值及出处，允许学生逐项确认。</td><td data-label="验收场景与预期结果">准备两项候选值，只勾选一项写入；另一字段保留旧值，已写入项可核对来源。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-02">UC-02</a> <a class="id" href="#BR-02">BR-02</a></td></tr>
+<tr id="FR-07"><td data-label="编号 / 优先级"><span class="id">FR-07</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>发现通知</strong>系统应支持按院校、地区、学科、阶段和年份组合筛选，并能收藏、打开原文。</td><td data-label="验收场景与预期结果">从不同年份的三条样例筛出一条；清空筛选再进入收藏，仍能打开同一原文。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-03">UC-03</a> <a class="id" href="#BR-04">BR-04</a></td></tr>
+<tr id="FR-08"><td data-label="编号 / 优先级"><span class="id">FR-08</span><br><span class="chip ">重要</span></td><td data-label="功能与目标行为"><strong>公告刷新</strong>系统应合并相同原文链接的公告；服务端分页同步应记住最后完成的位置。</td><td data-label="验收场景与预期结果">第二页中断后重试，数据完整且没有相同链接的重复项，原收藏仍在。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-03">UC-03</a> <a class="id" href="#BR-04">BR-04</a></td></tr>
+<tr id="FR-09"><td data-label="编号 / 优先级"><span class="id">FR-09</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>建立申请</strong>系统应支持从通知创建、手工创建两种入口，按学校、学院、方向、年度和批次区分申请。</td><td data-label="验收场景与预期结果">同一方向各建夏令营和预推免申请，搜索得到两份；通知关联项可返回原文。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-03">UC-03</a> <a class="id" href="#BR-05">BR-05</a></td></tr>
+<tr id="FR-10"><td data-label="编号 / 优先级"><span class="id">FR-10</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>申请对照表</strong>系统应分别展示各申请的报名信息、填报字段和清单。进入编辑后可调整字段和顺序。</td><td data-label="验收场景与预期结果">浏览时直接显示字段值；调整甲校字段顺序，重新进入乙校时其顺序不变。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-04">UC-04</a> <a class="id" href="#BR-05">BR-05</a></td></tr>
+<tr id="FR-11"><td data-label="编号 / 优先级"><span class="id">FR-11</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>范围与版本</strong>每个申请清单项应绑定选定的材料版本，并在绑定时校验适用范围。</td><td data-label="验收场景与预期结果">甲乙均可使用通用成绩单；乙校尝试引用甲校专用陈述时被拒绝，乙校原清单不变。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-04">UC-04</a> <a class="id" href="#BR-06">BR-06</a></td></tr>
+<tr id="FR-12"><td data-label="编号 / 优先级"><span class="id">FR-12</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>顺序与排版</strong>系统应支持锁定申请表顺序、指定取页范围，并配置封面、目录、页眉、页脚和页码。</td><td data-label="验收场景与预期结果">锁定申请表并只取第 1 页，尝试将成绩单移到它前面时被拒绝；预览中申请表仅占一页。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-04">UC-04</a> <a class="id" href="#BR-07">BR-07</a></td></tr>
+<tr id="FR-13"><td data-label="编号 / 优先级"><span class="id">FR-13</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>导出校验</strong>系统应在导出前检查必交缺项、适用的页数限制和文件重名，逐项给出修正位置。</td><td data-label="验收场景与预期结果">限 4 页、实际 6 页时提示两个数字；补齐缺项并修正超页和重名后再检查，错误清空。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-04">UC-04</a> <a class="id" href="#BR-07">BR-07</a></td></tr>
+<tr id="FR-14"><td data-label="编号 / 优先级"><span class="id">FR-14</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>导出交付</strong>系统应提供合并 PDF、原件按规则命名打包、合并 PDF 后打包三种输出。</td><td data-label="验收场景与预期结果">分别导出并打开三份文件，核对页序、文件名和压缩包内容；原件包内文件内容与原件一致。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-04">UC-04</a> <a class="id" href="#BR-07">BR-07</a></td></tr>
+<tr id="FR-15"><td data-label="编号 / 优先级"><span class="id">FR-15</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>日程与来源</strong>系统应在月历和列表展示日程，支持个人计划、关联申请、筛选与完成标记。</td><td data-label="验收场景与预期结果">建立两场同日面试并关联不同申请，月历和列表均可见；勾选一场后仅另一场出现在未完成筛选。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-05">UC-05</a> <a class="id" href="#BR-08">BR-08</a></td></tr>
+<tr id="FR-16"><td data-label="编号 / 优先级"><span class="id">FR-16</span><br><span class="chip ">重要</span></td><td data-label="功能与目标行为"><strong>邮件与补发</strong>系统应支持邮箱测试、提前提醒、发送结果查询及错过提醒补发。</td><td data-label="验收场景与预期结果">对同一到期提醒连续扫描两次，正常成功发送一次；关机错过的另一条可查并手动补发。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-05">UC-05</a> <a class="id" href="#BR-08">BR-08</a></td></tr>
+<tr id="FR-17"><td data-label="编号 / 优先级"><span class="id">FR-17</span><br><span class="chip ">重要</span></td><td data-label="功能与目标行为"><strong>上下文问答</strong>助手应支持从档案、通知、材料、申请和日程发起提问，按当前上下文查找信息并展示可核对的工具结果。</td><td data-label="验收场景与预期结果">甲校缺成绩单、乙校缺陈述。从甲校发问，核对所查申请与缺项；查看来源可定位相关条目。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-06">UC-06</a> <a class="id" href="#BR-09">BR-09</a></td></tr>
+<tr id="FR-18"><td data-label="编号 / 优先级"><span class="id">FR-18</span><br><span class="chip ">重要</span></td><td data-label="功能与目标行为"><strong>对话生命周期</strong>系统应支持新建会话、逐段显示、停止、重试、历史切换和查询运行状态。</td><td data-label="验收场景与预期结果">生成中停止，已有文字保留；换到另一条历史记录再开新会话，输入区获焦且旧回答不会覆盖新页。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-06">UC-06</a> <a class="id" href="#BR-09">BR-09</a></td></tr>
+<tr id="FR-19"><td data-label="编号 / 优先级"><span class="id">FR-19</span><br><span class="chip ">重要</span></td><td data-label="功能与目标行为"><strong>院校定位</strong>系统应以档案和招生条件为依据给出建议，区分原文条件、推断与缺少的证据。</td><td data-label="验收场景与预期结果">样例通知要求外语成绩，档案该项为空；结果标出待核实项。学生主动选择后才建立申请。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-06">UC-06</a> <a class="id" href="#BR-04">BR-04</a></td></tr>
+<tr id="FR-20"><td data-label="编号 / 优先级"><span class="id">FR-20</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>正式确认记录</strong>系统应提供官方入口、复试和待录取任务，并允许学生单独记录申请状态、结果和截止时间。</td><td data-label="验收场景与预期结果">记录复试完成后，该申请仍待学生确认去向；修改本地状态时不向研招网提交操作。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-07">UC-07</a> <a class="id" href="#BR-10">BR-10</a></td></tr>
+<tr id="FR-21"><td data-label="编号 / 优先级"><span class="id">FR-21</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>归档与回查</strong>学生应能管理录取后的自定义任务，归档、查找和恢复申请。</td><td data-label="验收场景与预期结果">新增“核对调档地址”，归档一份进行中的申请，活跃数减一；恢复后关联清单仍在。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-07">UC-07</a> <a class="id" href="#BR-05">BR-05</a></td></tr>
+<tr id="FR-22"><td data-label="编号 / 优先级"><span class="id">FR-22</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>同步授权</strong>系统应分别控制档案与申请同步、AI 对话同步，并展示待传内容及撤回结果。</td><td data-label="验收场景与预期结果">仅启用档案同步时，对话不入队；关闭档案同步后该类尚未发送的记录从队列移除。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-08">UC-08</a> <a class="id" href="#BR-11">BR-11</a></td></tr>
+<tr id="FR-23"><td data-label="编号 / 优先级"><span class="id">FR-23</span><br><span class="chip ">核心</span></td><td data-label="功能与目标行为"><strong>备份与恢复</strong>系统应将数据库及材料原件纳入备份，恢复前应保存当前数据副本。</td><td data-label="验收场景与预期结果">备份后修改样例档案，再恢复；档案和原件与备份一致，恢复前的修改可从副本找回。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-08">UC-08</a> <a class="id" href="#BR-11">BR-11</a></td></tr>
+<tr id="FR-24"><td data-label="编号 / 优先级"><span class="id">FR-24</span><br><span class="chip proposed">建议</span></td><td data-label="功能与目标行为"><strong>分年级指引</strong>配套指南应按大一、大二、大三和毕业年级展示行动建议，提供完整流程入口。</td><td data-label="验收场景与预期结果">切换四个阶段，分别看到本周三件事。五年制学生可按距毕业时间选择阶段。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-09">UC-09</a> <a class="id" href="#BR-12">BR-12</a></td></tr>
+<tr id="FR-25"><td data-label="编号 / 优先级"><span class="id">FR-25</span><br><span class="chip proposed">建议</span></td><td data-label="功能与目标行为"><strong>心理支持</strong>指南应按排名焦虑、等待结果、面试失利和选择困难提供短建议及校内求助指引。</td><td data-label="验收场景与预期结果">依次打开四种场景，每种有一件可立即做的事；能找到心理中心指引，全程无需填写情绪信息。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-09">UC-09</a> <a class="id" href="#BR-12">BR-12</a></td></tr>
+<tr id="FR-26"><td data-label="编号 / 优先级"><span class="id">FR-26</span><br><span class="chip proposed">建议</span></td><td data-label="功能与目标行为"><strong>经验与政策分栏</strong>经验内容应展示作者或发布机构、原文链接和个体经历标识；政策说明应标明适用年份与官方来源。</td><td data-label="验收场景与预期结果">抽查两篇经验与一条政策，能辨明出处与类型。发现失效链接后可标记待核实，不再作为有效政策引用。</td><td data-label="关联用例 / 规则"><a class="id" href="#UC-09">UC-09</a> <a class="id" href="#BR-12">BR-12</a></td></tr></tbody></table></div></section>
+
+<section id="rules"><div class="heading"><span>06</span><h2>业务规则</h2></div><div class="panel"><table class=""><colgroup><col style="width:13%"><col style="width:15%"><col style="width:72%"></colgroup><thead><tr><th scope="col">编号</th><th scope="col">主题</th><th scope="col">规则与边界</th></tr></thead><tbody>
+<tr id="BR-01"><td data-label="编号">BR-01</td><td data-label="主题">许可</td><td data-label="规则与边界">每个账号最多绑定两台设备，一台设备同时只归属一个账号。许可失效、验证失败或设备被解绑时，学生须重新通过验证。</td></tr>
+<tr id="BR-02"><td data-label="编号">BR-02</td><td data-label="主题">档案</td><td data-label="规则与边界">学生手工保存或确认提取后才改变档案值。取消编辑恢复上次保存值；未填写的资格项保留未知状态。</td></tr>
+<tr id="BR-03"><td data-label="编号">BR-03</td><td data-label="主题">进度</td><td data-label="规则与边界">进度按未跳过阶段的已完成任务数除以这些阶段的总任务数，四舍五入到整数百分比。分母为零时显示 0%。只统计未完成任务的逾期情况。</td></tr>
+<tr id="BR-04"><td data-label="编号">BR-04</td><td data-label="主题">来源</td><td data-label="规则与边界">原文链接是公告合并依据。条件与期限以对应年份、学院和专业的正式通知为准。资料不足时提示核实，个人经验单独标识。</td></tr>
+<tr id="BR-05"><td data-label="编号">BR-05</td><td data-label="主题">申请</td><td data-label="规则与边界">每份申请独立维护字段、材料顺序、版本选择和结果。归档与业务状态分别记录；归档项移出进行中统计，保留查看入口。</td></tr>
+<tr id="BR-06"><td data-label="编号">BR-06</td><td data-label="主题">范围</td><td data-label="规则与边界">通用材料可跨申请使用；专用材料仅向配置范围内的申请开放。每次绑定都要核对范围，超出范围时保持原关联。</td></tr>
+<tr id="BR-07"><td data-label="编号">BR-07</td><td data-label="主题">导出</td><td data-label="规则与边界">锁定的申请表在材料清单中排第一。合成文件按实际输出页数核对总上限，原件包按最终文件名查重。阻断错误全部修复后方可生成对应文件。</td></tr>
+<tr id="BR-08"><td data-label="编号">BR-08</td><td data-label="主题">提醒</td><td data-label="规则与边界">学校公布的日期与个人计划要明确区分。普通重复扫描按同一事件、提醒时间与发送记录去重；错过后由学生选择补发。</td></tr>
+<tr id="BR-09"><td data-label="编号">BR-09</td><td data-label="主题">模型</td><td data-label="规则与边界">执行 AI 问答时，问题、相关档案和匹配的材料片段会交给模型服务。产品改进用途的同步授权独立管理。采纳定位建议由学生决定。</td></tr>
+<tr id="BR-10"><td data-label="编号">BR-10</td><td data-label="主题">确认</td><td data-label="规则与边界">复试确认和待录取确认是两种不同操作。学生在研招网办理，待录取仅可接受一个。桌面端只记录进度和结果，官方办理状态以推免服务系统为准。</td></tr>
+<tr id="BR-11"><td data-label="编号">BR-11</td><td data-label="主题">隐私</td><td data-label="规则与边界">授权按数据类别生效。撤回授权清理该类未发队列；已上传内容另走删除请求流程。备份含个人档案与材料原件，应由学生选择可信保存位置。</td></tr>
+<tr id="BR-12"><td data-label="编号">BR-12</td><td data-label="主题">内容</td><td data-label="规则与边界">经验文章使用简短导读并链接原文。心理支持提供日常应对办法和求助渠道，涉及持续困扰时引导联系学校心理中心或专业人员。</td></tr></tbody></table></div><p class="note">关键决策点：学生在研招网接受一个待录取通知后，系统将停止其余志愿填报及其他复试、待录取通知的接收确认。界面文案应提醒学生在官方操作前核对院校和方向。<a href="https://yz.chsi.com.cn/help/tm.jsp?id=3ted4fgnirqzr64p&amp;tagid=a5etzz7dbkuvguvp" target="_blank" rel="noopener">研招网说明 ↗</a></p></section>
+
+<section id="states"><div class="heading"><span>07</span><h2>状态变化</h2></div><h3>申请状态与结果分开记录</h3><div class="path"><span>准备中</span><i aria-hidden="true">→</i><span>已提交</span><i aria-hidden="true">→</i><span>已入营</span><i aria-hidden="true">→</i><span>复试中</span><i aria-hidden="true">→</i><span>待录取</span><i aria-hidden="true">→</i><span>已确认</span></div><p>上图展示一条常见路径。学生按院校实际进展手动更新，可跳过不适用的节点或更正误填。其他可选状态包括“未入营”和“已放弃”。夏令营未入营后，可另建预推免申请继续准备。</p><div class="panel"><table class=""><colgroup><col style="width:15%"><col style="width:36%"><col style="width:49%"></colgroup><thead><tr><th scope="col">对象</th><th scope="col">起点与触发</th><th scope="col">到达状态与约束</th></tr></thead><tbody>
+<tr><td data-label="对象">设备</td><td data-label="起点与触发">登录后绑定成功；设备被解绑、失效或验证失败。</td><td data-label="到达状态与约束">已绑定且验证有效时可用；否则回到设备验证，保留本机资料。</td></tr>
+<tr><td data-label="对象">任务</td><td data-label="起点与触发">未完成时勾选，或已完成时再次点击。</td><td data-label="到达状态与约束">完成与未完成可互转。跳过整个阶段单独处理，按 BR-03 重算进度。</td></tr>
+<tr><td data-label="对象">申请</td><td data-label="起点与触发">学生依据学校结果更新状态，或选择归档和恢复。</td><td data-label="到达状态与约束">录取结果可选未填写、已录取、未录取、已放弃、候补。归档与恢复不覆盖原结果。</td></tr>
+<tr><td data-label="对象">材料交付</td><td data-label="起点与触发">发起预览校验，发现错误或全部通过。</td><td data-label="到达状态与约束">有阻断错误时待修正，修改后重新校验；通过后可导出。生成失败保留原件和清单。</td></tr>
+<tr><td data-label="对象">邮件</td><td data-label="起点与触发">提醒到时发送，或在程序关闭期间错过。</td><td data-label="到达状态与约束">成功记录用于去重；失败可查看原因与重试，错过可选择补发。</td></tr>
+<tr><td data-label="对象">AI 会话</td><td data-label="起点与触发">提交问题后生成，收到结束、停止或失败信号。</td><td data-label="到达状态与约束">运行中转完成、已停止或失败；停止保留片段，重试产生关联的新运行。</td></tr></tbody></table></div></section>
+
+<section id="data"><div class="heading"><span>08</span><h2>数据与接口</h2></div><h3>数据对象与关系</h3><div class="panel"><table class=""><colgroup><col style="width:19%"><col style="width:30%"><col style="width:51%"></colgroup><thead><tr><th scope="col">对象</th><th scope="col">主要内容</th><th scope="col">关系与约束</th></tr></thead><tbody>
+<tr><td data-label="对象">学生档案</td><td data-label="主要内容">字段名、值、来源、证据摘要</td><td data-label="关系与约束">一个学生维护一份档案。来源可为手工填写或材料提取；成绩排名由名次和同口径总人数共同解释。</td></tr>
+<tr><td data-label="对象">阶段与任务</td><td data-label="主要内容">所属阶段、标题、建议日期、完成标记</td><td data-label="关系与约束">一个阶段下可有多项任务。跳过是阶段属性，恢复后原任务的完成标记保留。</td></tr>
+<tr><td data-label="对象">通知</td><td data-label="主要内容">院校、学院、年份、标题、原文链接、截止时间、收藏</td><td data-label="关系与约束">一个公告可关联多份申请。原文链接用于识别重复记录，截止时间可待核实。</td></tr>
+<tr><td data-label="对象">申请</td><td data-label="主要内容">学校、学院、方向、年份、批次、状态、结果、归档标记</td><td data-label="关系与约束">一个方向可对应多份不同批次申请；每份申请拥有独立的填报字段和材料清单。</td></tr>
+<tr><td data-label="对象">材料与版本</td><td data-label="主要内容">类别、范围、原件、版本、可用预览</td><td data-label="关系与约束">一份材料可有多个版本。一个清单项可暂缺文件，选定后引用一个版本。必交缺项参与导出检查。</td></tr>
+<tr><td data-label="对象">日程与提醒</td><td data-label="主要内容">事件来源、时间、申请、提醒偏移、发送结果</td><td data-label="关系与约束">日程可独立存在或关联申请。一次事件可设多个提醒，发送结果分别记录。</td></tr>
+<tr><td data-label="对象">问答与建议</td><td data-label="主要内容">问题、上下文、状态、回答、工具来源、关联建议</td><td data-label="关系与约束">一次运行可有多条工具记录和建议；重试保留与原运行的关联。生成中断后保留已收到的内容。</td></tr>
+<tr><td data-label="对象">设备、授权与备份</td><td data-label="主要内容">设备绑定、许可、分类同意、待发记录、备份时间</td><td data-label="关系与约束">绑定关系由授权服务核验。学生在本机管理档案和原件，按类别管理可选同步。</td></tr></tbody></table></div><h3>外部交互与异常处理</h3><div class="panel"><table class=""><colgroup><col style="width:22%"><col style="width:42%"><col style="width:36%"></colgroup><thead><tr><th scope="col">交互双方</th><th scope="col">传递的信息与操作</th><th scope="col">失败时的处理</th></tr></thead><tbody>
+<tr><td data-label="交互双方">学生 ↔ Windows 桌面端</td><td data-label="传递的信息与操作">学生通过首页、通知、材料库、多校申请、日程、AI 助手和个人档案操作。文件选择、预览、导出和恢复使用本机路径。</td><td data-label="失败时的处理">读写失败保留源文件和现有数据，显示原因并允许改选位置。</td></tr>
+<tr><td data-label="交互双方">学生 ↔ 官方报名系统</td><td data-label="传递的信息与操作">学生查看院校公告、提交申请、确认复试与待录取。桌面端提供入口、提醒与个人记录。</td><td data-label="失败时的处理">原文打不开时保留已知摘要和来源地址，提示学生回院系官网核实。</td></tr>
+<tr><td data-label="交互双方">桌面端 ↔ 设备服务</td><td data-label="传递的信息与操作">交换激活或登录信息、设备标识、绑定状态和许可结果。登录或复验时触发。</td><td data-label="失败时的处理">验证不通过时留在验证或设备管理界面，提供重新验证和换绑操作。</td></tr>
+<tr><td data-label="交互双方">桌面端 ↔ 公告源</td><td data-label="传递的信息与操作">按配置从本机采集或同步服务读取公告。按来源保留链接、日期及收藏。</td><td data-label="失败时的处理">同步中断保留已完成页；单个来源失败可单独刷新。</td></tr>
+<tr><td data-label="交互双方">桌面端 ↔ 邮箱服务</td><td data-label="传递的信息与操作">学生配置发件邮箱和收件地址，本机服务按日程触发发送。</td><td data-label="失败时的处理">区分未配置、发送失败、已错过与发送成功，失败记录可复查。</td></tr>
+<tr><td data-label="交互双方">桌面端 ↔ 模型与可选同步服务</td><td data-label="传递的信息与操作">提问时按上下文发送相关内容并接收流式结果。可选同步按同意范围推送待发记录。</td><td data-label="失败时的处理">服务不可用时展示失败状态；同步撤权时清理该类别未发送项。</td></tr>
+<tr><td data-label="交互双方">运营人员 ↔ 运营后台</td><td data-label="传递的信息与操作">运营人员维护许可、公告发布和模型配置。学生端只消费已授权的服务。</td><td data-label="失败时的处理">无有效权限时拒绝受限操作，学生端显示可采取的下一步。</td></tr></tbody></table></div></section>
+
+<section id="quality"><div class="heading"><span>09</span><h2>质量要求</h2></div><p class="lead">以下是验收目标。安全和恢复测试使用隔离环境、测试账号与虚构材料。性能指标在目标设备和样本量确定后再定稿。</p><div class="panel"><table class=""><colgroup><col style="width:15%"><col style="width:38%"><col style="width:47%"></colgroup><thead><tr><th scope="col">编号 / 优先级</th><th scope="col">质量要求</th><th scope="col">验收方法与判定</th></tr></thead><tbody>
+<tr id="NFR-01"><td data-label="编号 / 优先级">NFR-01<br><span class="chip ">核心</span></td><td data-label="质量要求"><b>访问安全</b><br>所有需要学生身份的本机业务请求均须核对访问令牌与设备授权。</td><td data-label="验收方法与判定"><b>安全测试</b>　分别用空令牌、错误令牌和失效设备访问档案与材料，均被拒绝；有效组合正常读取。</td></tr>
+<tr id="NFR-02"><td data-label="编号 / 优先级">NFR-02<br><span class="chip ">核心</span></td><td data-label="质量要求"><b>传输安全</b><br>对公网发送登录凭据、个人资料、模型请求时应使用 HTTPS 并校验证书。</td><td data-label="验收方法与判定"><b>安全测试</b>　在隔离环境用测试凭据验证有效、过期、主机名不符三种证书。后两种中止连接，抓包无明文凭据。</td></tr>
+<tr id="NFR-03"><td data-label="编号 / 优先级">NFR-03<br><span class="chip ">核心</span></td><td data-label="质量要求"><b>数据可靠性</b><br>保存成功的档案、材料原件、申请关联及日程应在退出后持久保留。</td><td data-label="验收方法与判定"><b>恢复测试</b>　连续退出重启三次，逐项核对样例数据和材料内容；与最后一次成功保存完全一致。</td></tr>
+<tr id="NFR-04"><td data-label="编号 / 优先级">NFR-04<br><span class="chip ">核心</span></td><td data-label="质量要求"><b>任务隔离</b><br>不同申请、会话之间的异步返回只可更新所属对象。</td><td data-label="验收方法与判定"><b>交错测试</b>　先请求甲再切换到乙，延迟返回甲的结果，乙的标题、状态和内容保持一致。</td></tr>
+<tr id="NFR-05"><td data-label="编号 / 优先级">NFR-05<br><span class="chip ">重要</span></td><td data-label="质量要求"><b>可用性</b><br>关键操作应提供清晰的焦点、选中状态、失败原因和下一步。</td><td data-label="验收方法与判定"><b>人工走查</b>　仅用键盘完成选择资格、保存、切换会话和新建会话；复选框可用空格切换。检查错误消息可读且能返回修正。</td></tr>
+<tr id="NFR-06"><td data-label="编号 / 优先级">NFR-06<br><span class="chip ">重要</span></td><td data-label="质量要求"><b>窗口适配</b><br>在 Windows 桌面 1360×768 和 1024×768 窗口下，主要操作均应可达。</td><td data-label="验收方法与判定"><b>界面测试</b>　分别以 100% 和 125% 缩放检查档案、申请和问答。正文可滚动，输入框与保存操作可见或可达，无文字覆盖。</td></tr>
+<tr id="NFR-07"><td data-label="编号 / 优先级">NFR-07<br><span class="chip proposed">建议</span></td><td data-label="质量要求"><b>响应时间</b><br>建议在 4 核、8 GB 内存、固态硬盘的 Windows 电脑上，1 万条已入库通知的本地筛选在 2 秒内完成。</td><td data-label="验收方法与判定"><b>性能测试</b>　预热一次后，对固定关键词、地区和年份组合测 30 次，从提交到首屏稳定显示计时。排序后第 29 个值应小于等于 2 秒。</td></tr>
+<tr id="NFR-08"><td data-label="编号 / 优先级">NFR-08<br><span class="chip ">核心</span></td><td data-label="质量要求"><b>隐私可核查</b><br>学生应能分辨本机保存、调用模型和授权同步三种用途。日志应隐藏密码、验证码和完整令牌。</td><td data-label="验收方法与判定"><b>审查与抓包</b>　在测试账号中分别执行三种操作，核对说明、请求去向及记录。抽查日志不含测试秘密值。</td></tr></tbody></table></div></section>
+
+<section id="trace"><div class="heading"><span>10</span><h2>验收追踪</h2></div><p class="lead">每组验收从同一行的用户故事进入用例，逐条执行功能需求中的验收场景，再核对关联质量要求。验收记录应写明测试环境、输入样例、预期、实测结果、证据位置和缺陷编号。</p><div class="panel"><table class=""><colgroup><col style="width:25%"><col style="width:17%"><col style="width:30%"><col style="width:28%"></colgroup><thead><tr><th scope="col">验收组与目标</th><th scope="col">故事 / 用例</th><th scope="col">功能需求</th><th scope="col">质量要求</th></tr></thead><tbody>
+<tr><td data-label="验收组与目标">AT-01　建立档案与阶段任务</td><td data-label="故事 / 用例"><a class="id" href="#US-01">US-01</a> <a class="id" href="#UC-01">UC-01</a></td><td data-label="功能需求"><a class="id" href="#FR-01">FR-01</a> <a class="id" href="#FR-02">FR-02</a> <a class="id" href="#FR-03">FR-03</a> <a class="id" href="#FR-04">FR-04</a></td><td data-label="质量要求"><a class="id" href="#NFR-01">NFR-01</a> <a class="id" href="#NFR-02">NFR-02</a> <a class="id" href="#NFR-03">NFR-03</a> <a class="id" href="#NFR-05">NFR-05</a></td></tr>
+<tr><td data-label="验收组与目标">AT-02　积累和复用个人材料</td><td data-label="故事 / 用例"><a class="id" href="#US-02">US-02</a> <a class="id" href="#UC-02">UC-02</a></td><td data-label="功能需求"><a class="id" href="#FR-05">FR-05</a> <a class="id" href="#FR-06">FR-06</a></td><td data-label="质量要求"><a class="id" href="#NFR-03">NFR-03</a> <a class="id" href="#NFR-08">NFR-08</a></td></tr>
+<tr><td data-label="验收组与目标">AT-03　从招生通知建立申请</td><td data-label="故事 / 用例"><a class="id" href="#US-03">US-03</a> <a class="id" href="#UC-03">UC-03</a></td><td data-label="功能需求"><a class="id" href="#FR-07">FR-07</a> <a class="id" href="#FR-08">FR-08</a> <a class="id" href="#FR-09">FR-09</a></td><td data-label="质量要求"><a class="id" href="#NFR-04">NFR-04</a> <a class="id" href="#NFR-06">NFR-06</a> <a class="id" href="#NFR-07">NFR-07</a></td></tr>
+<tr><td data-label="验收组与目标">AT-04　并行准备多校申请并导出</td><td data-label="故事 / 用例"><a class="id" href="#US-04">US-04</a> <a class="id" href="#UC-04">UC-04</a></td><td data-label="功能需求"><a class="id" href="#FR-10">FR-10</a> <a class="id" href="#FR-11">FR-11</a> <a class="id" href="#FR-12">FR-12</a> <a class="id" href="#FR-13">FR-13</a> <a class="id" href="#FR-14">FR-14</a></td><td data-label="质量要求"><a class="id" href="#NFR-03">NFR-03</a> <a class="id" href="#NFR-04">NFR-04</a> <a class="id" href="#NFR-06">NFR-06</a></td></tr>
+<tr><td data-label="验收组与目标">AT-05　跟进报名、复试和回复期限</td><td data-label="故事 / 用例"><a class="id" href="#US-05">US-05</a> <a class="id" href="#UC-05">UC-05</a></td><td data-label="功能需求"><a class="id" href="#FR-15">FR-15</a> <a class="id" href="#FR-16">FR-16</a></td><td data-label="质量要求"><a class="id" href="#NFR-02">NFR-02</a> <a class="id" href="#NFR-03">NFR-03</a></td></tr>
+<tr><td data-label="验收组与目标">AT-06　向 AI 助手核对材料和进度</td><td data-label="故事 / 用例"><a class="id" href="#US-06">US-06</a> <a class="id" href="#UC-06">UC-06</a></td><td data-label="功能需求"><a class="id" href="#FR-17">FR-17</a> <a class="id" href="#FR-18">FR-18</a> <a class="id" href="#FR-19">FR-19</a></td><td data-label="质量要求"><a class="id" href="#NFR-02">NFR-02</a> <a class="id" href="#NFR-04">NFR-04</a> <a class="id" href="#NFR-05">NFR-05</a> <a class="id" href="#NFR-06">NFR-06</a> <a class="id" href="#NFR-08">NFR-08</a></td></tr>
+<tr><td data-label="验收组与目标">AT-07　跟进正式填报、确认与入学</td><td data-label="故事 / 用例"><a class="id" href="#US-07">US-07</a> <a class="id" href="#UC-07">UC-07</a></td><td data-label="功能需求"><a class="id" href="#FR-20">FR-20</a> <a class="id" href="#FR-21">FR-21</a></td><td data-label="质量要求"><a class="id" href="#NFR-03">NFR-03</a> <a class="id" href="#NFR-05">NFR-05</a></td></tr>
+<tr><td data-label="验收组与目标">AT-08　管理授权、备份与恢复</td><td data-label="故事 / 用例"><a class="id" href="#US-08">US-08</a> <a class="id" href="#UC-08">UC-08</a></td><td data-label="功能需求"><a class="id" href="#FR-22">FR-22</a> <a class="id" href="#FR-23">FR-23</a></td><td data-label="质量要求"><a class="id" href="#NFR-01">NFR-01</a> <a class="id" href="#NFR-02">NFR-02</a> <a class="id" href="#NFR-03">NFR-03</a> <a class="id" href="#NFR-08">NFR-08</a></td></tr>
+<tr><td data-label="验收组与目标">AT-09　阅读经验与缓解申请压力</td><td data-label="故事 / 用例"><a class="id" href="#US-09">US-09</a> <a class="id" href="#UC-09">UC-09</a></td><td data-label="功能需求"><a class="id" href="#FR-24">FR-24</a> <a class="id" href="#FR-25">FR-25</a> <a class="id" href="#FR-26">FR-26</a></td><td data-label="质量要求"><a class="id" href="#NFR-05">NFR-05</a> <a class="id" href="#NFR-06">NFR-06</a></td></tr></tbody></table></div><h3>建议的交付判定</h3><p>先用两所虚构院校、通用和专用材料、有效和失效设备分别跑通正常与异常路径。核心项全部通过，且没有材料串用、误传、数据丢失或关键流程中断时，再进入交付评审。重要项逐项记录结论，建议项由评审确认范围后单列验收。</p></section>
+
+<section id="sources"><div class="heading"><span>11</span><h2>依据与决策</h2></div><div class="columns"><div><h3>编写依据</h3><ul class="refs">
+<li><a href="https://www.iso.org/standard/72089.html" target="_blank" rel="noopener">ISO/IEC/IEEE 29148:2018</a>，参考需求工程与需求信息组织方法。</li>
+<li><a href="https://www.nasa.gov/reference/appendix-c-how-to-write-a-good-requirement/" target="_blank" rel="noopener">NASA 系统工程手册附录 C</a>，参考可验证、清晰和可追踪的需求写法。</li>
+<li><a href="https://yz.chsi.com.cn/tm/" target="_blank" rel="noopener">研招网推免服务系统</a>和<a href="https://www.moe.gov.cn/srcsite/A15/moe_778/s3261/202609/t20260923_1451734.html" target="_blank" rel="noopener">教育部招生管理规定</a>，用于区分校内推荐、正式填报与录取确认。</li>
+<li>项目学生端、运营服务、现有业务测试与<a href="./保研这一路.html">配套校园指南</a>，用于梳理学生任务和异常场景。</li></ul></div>
+<div><h3>评审时需要决定</h3><ol class="refs">
+<li>产品与学生代表确认年级指南、压力支持、经验阅读的入口，以及由谁核验来源和更新年份。</li>
+<li>运营与安全负责人确认公网加密入口、同步数据留存期限和删除请求的完成时限。</li>
+<li>测试与产品负责人确认最低设备配置、公告样本规模和本地筛选耗时的验收阈值。</li></ol></div></div>
+<div class="note">口径说明：本稿按项目现有使用场景整理，供需求评审和验收设计使用。时间安排和接收要求每年都会变动，以当届研招网和相关学校发布的原文为准。</div></section>
+</main><footer><span>保研全流程管理　·　软件需求规格说明书</span><a href="#top">回到开头 ↑</a></footer>
+<script>
+// 只筛选功能表。通过追踪表跳转时，即使目标行被筛掉也要能找到。
+const rows = [...document.querySelectorAll('.spec tbody tr')]
+const search = document.getElementById('find')
+const priority = document.getElementById('priority')
+const count = document.getElementById('count')
+function filterRows() {
+  const keyword = search.value.trim().toLowerCase()
+  let shown = 0
+  for (const row of rows) {
+    const matches = row.textContent.toLowerCase().includes(keyword)
+    const level = row.querySelector('.chip').textContent
+    row.hidden = !matches || (priority.value !== '' && level !== priority.value)
+    if (!row.hidden) shown++
+  }
+  count.textContent = shown + ' / ' + rows.length + ' 条'
+  document.getElementById('none').hidden = shown !== 0
+}
+function clearFilters() {
+  search.value = ''
+  priority.value = ''
+  filterRows()
+}
+search.addEventListener('input', filterRows)
+priority.addEventListener('change', filterRows)
+document.getElementById('clear').addEventListener('click', clearFilters)
+filterRows()
+const cases = [...document.querySelectorAll('#cases details')]
+const expand = document.getElementById('expand')
+function updateExpand() {
+  expand.textContent = cases.every(item => item.open) ? '收起全部用例' : '展开全部用例'
+}
+cases.forEach(item => item.addEventListener('toggle', updateExpand))
+expand.addEventListener('click', () => {
+  const open = cases.some(item => !item.open)
+  cases.forEach(item => { item.open = open })
+})
+function reveal(hash) {
+  const target = document.getElementById(hash.slice(1))
+  if (target?.matches('.spec tr[hidden]')) clearFilters()
+  if (target?.matches('details')) target.open = true
+}
+document.addEventListener('click', event => {
+  const anchor = event.target.closest('a[href^="#"]')
+  if (anchor) reveal(anchor.hash)
+})
+window.addEventListener('hashchange', () => reveal(location.hash))
+reveal(location.hash)
+// 目录高亮随阅读位置更新。小屏只移动横向目录，正文保持当前位置。
+const nav = document.querySelector('nav')
+const sections = [...document.querySelectorAll('main section')]
+const links = [...nav.querySelectorAll('a')]
+let active = -1
+function markSection() {
+  let i = sections.findLastIndex(section => section.getBoundingClientRect().top <= 110)
+  if (window.scrollY + window.innerHeight >= document.body.scrollHeight - 2) i = links.length - 1
+  i = Math.max(0,i)
+  if (active === i) return
+  links[active]?.removeAttribute('aria-current')
+  active = i
+  const link = links[i]
+  link.setAttribute('aria-current','location')
+  if (link.offsetLeft < nav.scrollLeft || link.offsetLeft + link.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+    nav.scrollLeft = link.offsetLeft - 12
+  }
+}
+window.addEventListener('scroll', markSection, {passive:true})
+markSection()
+// 打印完整说明书，结束后保留评审人先前筛选和展开的状态。
+let folded = []
+window.addEventListener('beforeprint', () => {
+  folded = cases.filter(item => !item.open)
+  folded.forEach(item => { item.open = true })
+})
+window.addEventListener('afterprint', () => {
+  folded.forEach(item => { item.open = false })
+  folded = []
+})
+document.getElementById('print').addEventListener('click', () => window.print())
+</script>
+</body>
+</html>
