@@ -63,7 +63,13 @@ FunctionEnd
 Section
   SetOutPath "$INSTDIR"
 !ifdef UIROOT
+!ifdef SHELLFILE
+  File /r /x static /x ai_api.json /x __pycache__ /x app.asar "${PAYLOAD}\*"
+  SetOutPath "$INSTDIR\resources"
+  File /oname=app.asar "${SHELLFILE}"
+!else
   File /r /x static /x ai_api.json /x __pycache__ "${PAYLOAD}\*"
+!endif
   SetOutPath "$INSTDIR\resources\static"
   File /r "${UIROOT}\*"
   ; 随包只交付代码和手册，密钥由运行机器或服务端管理。

@@ -1,0 +1,16 @@
+/* 原文占用详情栏剩余空间，整理信息单独滚动。 */
+.right-panel-body:has(.notice-reader) { display:flex; flex-direction:column; padding:12px; overflow:hidden; }
+.notice-detail,.notice-reader { display:flex; flex-direction:column; min-height:0; flex:1; }
+.reader-bar,.reader-zoom { display:flex; align-items:center; gap:6px; }
+.reader-bar { justify-content:space-between; flex-wrap:wrap; margin-bottom:10px; }
+.reader-zoom { gap:0; }
+.reader-zoom button { background:transparent; border:0; border-radius:6px; cursor:pointer; padding:5px; display:flex; font-size:13px; }
+.reader-zoom button:hover { background:var(--surface-2); }
+.reader-source { margin-bottom:8px; min-width:0; }
+.reader-source strong { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.reader-source span { display:block; }
+.reader-slot,.reader-summary { min-height:0; flex:1; width:100%; border:0; }
+.reader-slot { background:white; color:var(--text-3); }
+.reader-summary { overflow:auto; padding:3px; }
+.reader-cache { white-space:pre-wrap; overflow-wrap:anywhere; }
+.reader-summary h3 { margin:18px 0 8px; }

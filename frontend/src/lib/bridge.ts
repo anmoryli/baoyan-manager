@@ -2,6 +2,11 @@
 declare global {
   interface Window {
     byq?: {
+      reader?: {
+        open: (id: string, url: string) => Promise<string | undefined>
+        layout: (id: string, box: { x: number; y: number; width: number; height: number; zoom: number } | null) => void
+        close: (id: string) => void
+      }
       openExternal: (url: string) => void
       saveFile: (defaultName: string) => Promise<string | null>
       chooseFile: (opts?: { filters?: any[]; title?: string }) => Promise<string | null>

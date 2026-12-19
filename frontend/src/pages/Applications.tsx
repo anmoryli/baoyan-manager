@@ -1,3 +1,4 @@
+import { NoticeReader } from '../components/NoticeReader'
 import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -161,24 +162,26 @@ export default function Applications() {
       const n = r.notice
       open(
         n.title,
-        <div className="stack">
-          <dl className="kv">
-            <dt>学校</dt><dd>{n.school || '未注明'}</dd>
-            <dt>学院</dt><dd>{n.college || '未注明'}</dd>
-            <dt>申请年度</dt><dd>{n.year || '未注明'}</dd>
-            <dt>报名起止</dt><dd>{n.apply_start || '未注明'} ~ {n.apply_end || '未注明'}{n.deadline_time_note ? `（${n.deadline_time_note}）` : ''}</dd>
-            <dt>原文</dt><dd><button className="btn-link" onClick={() => openExternal(n.url)}>打开原文 <ArrowUpRight size={11} /></button></dd>
-          </dl>
-          <div>
-            <div className="section-title" style={{ marginTop: 4 }}>申请条件（官网明文）</div>
-            {n.conditions.length ? n.conditions.map((c: string, i: number) => <div key={i} className="small" style={{ padding: '3px 0' }}>• {c}</div>) : <div className="small dim">正文中未提取到明确条件</div>}
+        <NoticeReader key={noticeId} notice={n}>
+          <div className="stack">
+            <dl className="kv">
+              <dt>学校</dt><dd>{n.school || '未注明'}</dd>
+              <dt>学院</dt><dd>{n.college || '未注明'}</dd>
+              <dt>申请年度</dt><dd>{n.year || '未注明'}</dd>
+              <dt>报名起止</dt><dd>{n.apply_start || '未注明'} ~ {n.apply_end || '未注明'}{n.deadline_time_note ? `（${n.deadline_time_note}）` : ''}</dd>
+              <dt>原文</dt><dd><button className="btn-link" onClick={() => openExternal(n.url)}>打开原文 <ArrowUpRight size={11} /></button></dd>
+            </dl>
+            <div>
+              <div className="section-title" style={{ marginTop: 4 }}>申请条件（官网明文）</div>
+              {n.conditions.length ? n.conditions.map((c: string, i: number) => <div key={i} className="small" style={{ padding: '3px 0' }}>• {c}</div>) : <div className="small dim">正文中未提取到明确条件</div>}
+            </div>
+            <div>
+              <div className="section-title">材料清单</div>
+              {n.materials.length ? n.materials.map((c: string, i: number) => <div key={i} className="small" style={{ padding: '3px 0' }}>• {c}</div>) : <div className="small dim">正文中未提取到材料清单</div>}
+            </div>
+            <div className="small dim">抓取时间：{fmtDateTime(n.fetched_at)}</div>
           </div>
-          <div>
-            <div className="section-title">材料清单</div>
-            {n.materials.length ? n.materials.map((c: string, i: number) => <div key={i} className="small" style={{ padding: '3px 0' }}>• {c}</div>) : <div className="small dim">正文中未提取到材料清单</div>}
-          </div>
-          <div className="small dim">抓取时间：{fmtDateTime(n.fetched_at)}</div>
-        </div>,
+        </NoticeReader>,
         `notice-${noticeId}`,
       )
     } catch (e: any) {

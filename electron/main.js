@@ -48,6 +48,7 @@ function saveSettings() {
 }
 let settings = loadSettings()
 
+let closeReader
 let win = null
 let tray = null
 let backend = null
@@ -211,7 +212,12 @@ function createWindow() {
     e.preventDefault()
     handleClose()
   })
+  win.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+    if (mainFrame && !inPlace) closeReader()
+  })
+  win.webContents.on('render-process-gone', closeReader)
   win.on('closed', () => {
+    closeReader()
     win = null
   })
   win.loadFile(path.join(__dirname, 'splash.html'))
@@ -319,6 +325,7 @@ async function convertDocx(src, dst) {
 
 // ---------------------------------------------------------------- IPC
 function registerIpc() {
+  closeReader = require('./notice-reader').installReader(() => win, log)
   ipcMain.handle('byq:openExternal', (_e, url) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url)
   })

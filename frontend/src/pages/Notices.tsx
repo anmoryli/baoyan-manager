@@ -1,7 +1,8 @@
+import { NoticeReader } from '../components/NoticeReader'
 import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertTriangle, CalendarPlus, CheckCircle2, ChevronDown, ChevronRight, ExternalLink, FilePlus2, Plus, RefreshCw, Search, Star, Trash2, X, ArrowLeft, ArrowRight } from 'lucide-react'
+import { AlertTriangle, CalendarPlus, CheckCircle2, ExternalLink, FilePlus2, Plus, RefreshCw, Search, Star, Trash2, X, ArrowLeft, ArrowRight } from 'lucide-react'
 import { api } from '../lib/api'
 import { openExternal } from '../lib/bridge'
 import { countdown, cx, fmtAgo, fmtDateFull, fmtDateTime } from '../lib/format'
@@ -253,7 +254,6 @@ function NoticePanel({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
-  const [rawOpen, setRawOpen] = useState<boolean | null>(null)
   const [batchOpen, setBatchOpen] = useState(false)
   const [batch, setBatch] = useState('其他')
   const [year, setYear] = useState('')
@@ -379,10 +379,9 @@ function NoticePanel({
   const linkBad = !!n.link_status && n.link_status !== 'ok'
   const conditions = n.conditions || []
   const materials = n.materials || []
-  const showRaw = rawOpen ?? (conditions.length === 0 && materials.length === 0)
 
   return (
-    <div>
+    <div className="notice-detail">
       <div className="row wrap" style={{ gap: 6, marginBottom: 12 }}>
         <button className="btn sm" onClick={toggleFavorite} disabled={!!busy}>
           <Star size={13} fill={n.favorite ? 'var(--accent)' : 'none'} color={n.favorite ? 'var(--accent)' : 'currentColor'} />
@@ -394,239 +393,226 @@ function NoticePanel({
         <button className="btn sm" onClick={() => setEventOpen(true)} disabled={!!busy}>
           <CalendarPlus size={13} /> 加入日程
         </button>
-        <button className="btn sm" onClick={() => openExternal(n.url)}>
-          <ExternalLink size={13} /> 打开原文
-        </button>
       </div>
+      <NoticeReader key={n.id} notice={n}>
+        {(flag || hasImpact) && (
+          <div style={{ marginBottom: 12 }}>
+            <Callout tone="warn" icon={<AlertTriangle size={15} />}>
+              <b>{flag ? `官方${flag}` : '官方内容有变动'}</b>
+              <div className="small">
+                {hasImpact ? `会影响到你的 ${apps.length} 个申请和 ${events.length} 条提醒。` : '请核对报名起止是否有变化。'}
+              </div>
+            </Callout>
+          </div>
+        )}
 
-      {(flag || hasImpact) && (
-        <div style={{ marginBottom: 12 }}>
-          <Callout tone="warn" icon={<AlertTriangle size={15} />}>
-            <b>{flag ? `官方${flag}` : '官方内容有变动'}</b>
-            <div className="small">
-              {hasImpact ? `会影响到你的 ${apps.length} 个申请和 ${events.length} 条提醒。` : '请核对报名起止是否有变化。'}
-            </div>
-          </Callout>
-        </div>
-      )}
-
-      {n.duplicate && (
-        <div style={{ marginBottom: 12 }}>
-          <Callout tone="plain">
-            这条通知与另一条重复：
-            <button className="btn-link" onClick={() => onOpen(n.duplicate!.id)}>
-              {n.duplicate.title}
-            </button>
-          </Callout>
-        </div>
-      )}
-
-      {n.supersedes && (
-        <div style={{ marginBottom: 12 }}>
-          <Callout tone="info">
-            本通知是对《
-            <button className="btn-link" onClick={() => onOpen(n.supersedes!.id)}>
-              {n.supersedes.title}
-            </button>
-            》的延期/调整。
-            {n.supersedes.apply_end && <div className="small dim">原通知报名截止：{fmtDateFull(n.supersedes.apply_end)}</div>}
-          </Callout>
-        </div>
-      )}
-
-      {linkBad && (
-        <div style={{ marginBottom: 12 }}>
-          <Callout tone="warn">原文链接已失效，以下为本地缓存。</Callout>
-        </div>
-      )}
-
-      <div className="card">
-        <div className="card-title">基本信息</div>
-        <dl className="kv">
-          <dt>学校</dt>
-          <dd>{n.school || '未识别'}</dd>
-          <dt>学院</dt>
-          <dd>{n.college || '未注明'}</dd>
-          <dt>方向</dt>
-          <dd>{n.program || '未注明'}</dd>
-          <dt>申请年度</dt>
-          <dd>{n.year ? `${n.year} 年` : '未注明'}</dd>
-          <dt>通知类别</dt>
-          <dd>
-            {n.category || '通知公告'}
-            {n.stage && n.stage !== n.category ? <span className="dim"> · 阶段：{n.stage}</span> : null}
-          </dd>
-          <dt>发布时间</dt>
-          <dd>{n.published_at ? fmtDateFull(n.published_at) : '官网未注明'}</dd>
-          <dt>报名起止</dt>
-          <dd>
-            {n.apply_start || n.apply_end ? (
-              <>
-                {n.apply_start ? fmtDateFull(n.apply_start) : '官网未注明'} 至 {n.apply_end ? fmtDateFull(n.apply_end) : '官网未注明'}
-                {n.deadline_time_note && <div className="small dim">官网未注明具体时间</div>}
-              </>
-            ) : (
-              '官网未注明'
-            )}
-          </dd>
-          <dt>报名状态</dt>
-          <dd>
-            <span className="row wrap" style={{ gap: 6 }}>
-              <Tag tone={STATUS_TONE[status]}>{status}</Tag>
-              {n.apply_end && <Tag tone={toneOf(cd.tone)}>{cd.text}</Tag>}
-            </span>
-          </dd>
-          <dt>报名入口</dt>
-          <dd>
-            {n.entry_url ? (
-              <button className="btn-link" onClick={() => openExternal(n.entry_url)}>
-                打开报名入口 <ExternalLink size={11} />
+        {n.duplicate && (
+          <div style={{ marginBottom: 12 }}>
+            <Callout tone="plain">
+              这条通知与另一条重复：
+              <button className="btn-link" onClick={() => onOpen(n.duplicate!.id)}>
+                {n.duplicate.title}
               </button>
-            ) : (
-              <span className="dim">官网未注明</span>
-            )}
-          </dd>
-          <dt>原文链接</dt>
-          <dd>
-            <button
-              className="btn-link truncate"
-              style={{ maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom' }}
-              title={n.url}
-              onClick={() => openExternal(n.url)}
-            >
-              {shortUrl(n.url)}
-            </button>
-          </dd>
-          <dt>抓取时间</dt>
-          <dd>{n.fetched_at ? fmtDateTime(n.fetched_at) : '从未'}</dd>
-          <dt>链接状态</dt>
-          <dd>{linkBad ? <Tag tone="err">已失效</Tag> : <Tag tone="ok">正常</Tag>}</dd>
-        </dl>
-        {n.is_aggregator && (
-          <div className="small dim" style={{ marginTop: 10 }}>
-            来自聚合站：{AGGREGATOR_HINT}。
+            </Callout>
           </div>
         )}
-        {n.linked_applications && n.linked_applications.length > 0 && (
-          <div className="small muted" style={{ marginTop: 10 }}>
-            已据此创建申请：
-            {n.linked_applications.map((a, i) => (
-              <React.Fragment key={a.id}>
-                {i > 0 && '、'}
-                <button className="btn-link" onClick={() => nav(`/applications/${a.id}`)}>
-                  {a.batch}（{a.status}）
+
+        {n.supersedes && (
+          <div style={{ marginBottom: 12 }}>
+            <Callout tone="info">
+              本通知是对《
+              <button className="btn-link" onClick={() => onOpen(n.supersedes!.id)}>
+                {n.supersedes.title}
+              </button>
+              》的延期/调整。
+              {n.supersedes.apply_end && <div className="small dim">原通知报名截止：{fmtDateFull(n.supersedes.apply_end)}</div>}
+            </Callout>
+          </div>
+        )}
+
+        {linkBad && (
+          <div style={{ marginBottom: 12 }}>
+            <Callout tone="warn">上次抓取原文失败，以下为已保存的整理信息。</Callout>
+          </div>
+        )}
+
+        <div className="card">
+          <div className="card-title">基本信息</div>
+          <dl className="kv">
+            <dt>学校</dt>
+            <dd>{n.school || '未识别'}</dd>
+            <dt>学院</dt>
+            <dd>{n.college || '未注明'}</dd>
+            <dt>方向</dt>
+            <dd>{n.program || '未注明'}</dd>
+            <dt>申请年度</dt>
+            <dd>{n.year ? `${n.year} 年` : '未注明'}</dd>
+            <dt>通知类别</dt>
+            <dd>
+              {n.category || '通知公告'}
+              {n.stage && n.stage !== n.category ? <span className="dim"> · 阶段：{n.stage}</span> : null}
+            </dd>
+            <dt>发布时间</dt>
+            <dd>{n.published_at ? fmtDateFull(n.published_at) : '官网未注明'}</dd>
+            <dt>报名起止</dt>
+            <dd>
+              {n.apply_start || n.apply_end ? (
+                <>
+                  {n.apply_start ? fmtDateFull(n.apply_start) : '官网未注明'} 至 {n.apply_end ? fmtDateFull(n.apply_end) : '官网未注明'}
+                  {n.deadline_time_note && <div className="small dim">官网未注明具体时间</div>}
+                </>
+              ) : (
+                '官网未注明'
+              )}
+            </dd>
+            <dt>报名状态</dt>
+            <dd>
+              <span className="row wrap" style={{ gap: 6 }}>
+                <Tag tone={STATUS_TONE[status]}>{status}</Tag>
+                {n.apply_end && <Tag tone={toneOf(cd.tone)}>{cd.text}</Tag>}
+              </span>
+            </dd>
+            <dt>报名入口</dt>
+            <dd>
+              {n.entry_url ? (
+                <button className="btn-link" onClick={() => openExternal(n.entry_url)}>
+                  打开报名入口 <ExternalLink size={11} />
                 </button>
-              </React.Fragment>
-            ))}
-          </div>
-        )}
-      </div>
+              ) : (
+                <span className="dim">官网未注明</span>
+              )}
+            </dd>
+            <dt>原文链接</dt>
+            <dd>
+              <button
+                className="btn-link truncate"
+                style={{ maxWidth: '100%', display: 'inline-block', verticalAlign: 'bottom' }}
+                title={n.url}
+                onClick={() => openExternal(n.url)}
+              >
+                {shortUrl(n.url)}
+              </button>
+            </dd>
+            <dt>抓取时间</dt>
+            <dd>{n.fetched_at ? fmtDateTime(n.fetched_at) : '从未'}</dd>
+            <dt>链接状态</dt>
+            <dd>{linkBad ? <Tag tone="err">已失效</Tag> : <Tag tone="ok">正常</Tag>}</dd>
+          </dl>
+          {n.is_aggregator && (
+            <div className="small dim" style={{ marginTop: 10 }}>
+              来自聚合站：{AGGREGATOR_HINT}。
+            </div>
+          )}
+          {n.linked_applications && n.linked_applications.length > 0 && (
+            <div className="small muted" style={{ marginTop: 10 }}>
+              已据此创建申请：
+              {n.linked_applications.map((a, i) => (
+                <React.Fragment key={a.id}>
+                  {i > 0 && '、'}
+                  <button className="btn-link" onClick={() => nav(`/applications/${a.id}`)}>
+                    {a.batch}（{a.status}）
+                  </button>
+                </React.Fragment>
+              ))}
+            </div>
+          )}
+        </div>
 
-      <div className="section-title">
-        申请条件 <Tag outline>官网明文</Tag>
-      </div>
-      {conditions.length ? (
-        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-          {conditions.map((c, i) => (
-            <li key={i} className="small" style={{ marginBottom: 4 }}>
-              <RichText text={c} />
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <div className="small dim">官网未列明申请条件，请以原文为准。</div>
-      )}
-
-      <div className="section-title">材料清单</div>
-      {materials.length ? (
-        <>
+        <div className="section-title">
+          申请条件 <Tag outline>官网明文</Tag>
+        </div>
+        {conditions.length ? (
           <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-            {materials.map((m, i) => (
+            {conditions.map((c, i) => (
               <li key={i} className="small" style={{ marginBottom: 4 }}>
-                {m}
+                <RichText text={c} />
               </li>
             ))}
           </ul>
-          <div className="small dim" style={{ marginTop: 6 }}>
-            创建申请时会按这份清单预填材料项。
-          </div>
-        </>
-      ) : (
-        <div className="small dim">官网未列明材料清单。</div>
-      )}
+        ) : (
+          <div className="small dim">官网未列明申请条件，请以原文为准。</div>
+        )}
 
-      <div className="section-title">原文正文</div>
-      <button className="btn sm ghost" onClick={() => setRawOpen(!showRaw)}>
-        {showRaw ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        {showRaw ? '收起原文' : '展开原文'}
-      </button>
-      {showRaw && (
-        <div style={{ marginTop: 8 }}>
-          {n.raw_text ? <div className="raw-text">{n.raw_text}</div> : <div className="small dim">没有抓到正文，请打开原文查看。</div>}
-        </div>
-      )}
+        <div className="section-title">材料清单</div>
+        {materials.length ? (
+          <>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              {materials.map((m, i) => (
+                <li key={i} className="small" style={{ marginBottom: 4 }}>
+                  {m}
+                </li>
+              ))}
+            </ul>
+            <div className="small dim" style={{ marginTop: 6 }}>
+              创建申请时会按这份清单预填材料项。
+            </div>
+          </>
+        ) : (
+          <div className="small dim">官网未列明材料清单。</div>
+        )}
 
-      {n.revisions?.length > 0 && (
-        <>
-          <div className="section-title">官方修订记录</div>
-          <div>
-            {n.revisions.map((r) => (
-              <div key={r.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--divider)' }}>
-                <div className="small muted">
-                  {fmtDateTime(r.fetched_at)} · {r.diff || '官方原文内容发生变化'}
-                </div>
-                {Object.entries(r.changes || {}).map(([field, pair]) => (
-                  <div className="small" key={field}>
-                    {REVISION_FIELD[field] || field}：
-                    <span className="dim" style={{ textDecoration: 'line-through' }}>
-                      {fmtChangeValue(field, pair?.[0])}
-                    </span>{' '}
-                    → <b>{fmtChangeValue(field, pair?.[1])}</b>
+        {n.revisions?.length > 0 && (
+          <>
+            <div className="section-title">官方修订记录</div>
+            <div>
+              {n.revisions.map((r) => (
+                <div key={r.id} style={{ padding: '8px 0', borderBottom: '1px solid var(--divider)' }}>
+                  <div className="small muted">
+                    {fmtDateTime(r.fetched_at)} · {r.diff || '官方原文内容发生变化'}
                   </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+                  {Object.entries(r.changes || {}).map(([field, pair]) => (
+                    <div className="small" key={field}>
+                      {REVISION_FIELD[field] || field}：
+                      <span className="dim" style={{ textDecoration: 'line-through' }}>
+                        {fmtChangeValue(field, pair?.[0])}
+                      </span>{' '}
+                      → <b>{fmtChangeValue(field, pair?.[1])}</b>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
 
-      <div className="section-title">影响的申请与提醒</div>
-      {hasImpact ? (
-        <>
-          <div className="stack" style={{ gap: 8 }}>
-            {apps.map((a) => (
-              <div className="small" key={`a${a.id}`}>
-                <div>
-                  <b>
-                    {a.school_name} · {a.college_name} · {a.program_name}
-                  </b>{' '}
-                  <Tag>{a.batch}</Tag>
+        <div className="section-title">影响的申请与提醒</div>
+        {hasImpact ? (
+          <>
+            <div className="stack" style={{ gap: 8 }}>
+              {apps.map((a) => (
+                <div className="small" key={`a${a.id}`}>
+                  <div>
+                    <b>
+                      {a.school_name} · {a.college_name} · {a.program_name}
+                    </b>{' '}
+                    <Tag>{a.batch}</Tag>
+                  </div>
+                  <div className="muted">
+                    当前截止 {a.deadline ? fmtDateFull(a.deadline) : '未设置'} → 新截止 {a.new_deadline ? fmtDateFull(a.new_deadline) : '官网未注明'}
+                  </div>
                 </div>
-                <div className="muted">
-                  当前截止 {a.deadline ? fmtDateFull(a.deadline) : '未设置'} → 新截止 {a.new_deadline ? fmtDateFull(a.new_deadline) : '官网未注明'}
+              ))}
+              {events.map((e) => (
+                <div className="small" key={`e${e.id}`}>
+                  <div>
+                    <b>{e.title}</b> <Tag>{e.kind}</Tag>
+                  </div>
+                  <div className="muted">
+                    {fmtDateTime(e.starts_at)} → {e.new_starts_at ? fmtDateTime(e.new_starts_at) : '官网未注明'}
+                  </div>
                 </div>
-              </div>
-            ))}
-            {events.map((e) => (
-              <div className="small" key={`e${e.id}`}>
-                <div>
-                  <b>{e.title}</b> <Tag>{e.kind}</Tag>
-                </div>
-                <div className="muted">
-                  {fmtDateTime(e.starts_at)} → {e.new_starts_at ? fmtDateTime(e.new_starts_at) : '官网未注明'}
-                </div>
-              </div>
-            ))}
-          </div>
-          <button className="btn sm primary" style={{ marginTop: 10 }} onClick={applyChange} disabled={!!busy || !n.apply_end}>
-            {busy === 'sync' ? '正在同步…' : '同步到我的申请与提醒'}
-          </button>
-          {!n.apply_end && <div className="small dim" style={{ marginTop: 6 }}>该通知没有可同步的截止日期。</div>}
-        </>
-      ) : (
-        <div className="small dim">暂时没有关联的申请或提醒。创建申请后，官方改期会在这里提示。</div>
-      )}
+              ))}
+            </div>
+            <button className="btn sm primary" style={{ marginTop: 10 }} onClick={applyChange} disabled={!!busy || !n.apply_end}>
+              {busy === 'sync' ? '正在同步…' : '同步到我的申请与提醒'}
+            </button>
+            {!n.apply_end && <div className="small dim" style={{ marginTop: 6 }}>该通知没有可同步的截止日期。</div>}
+          </>
+        ) : (
+          <div className="small dim">暂时没有关联的申请或提醒。创建申请后，官方改期会在这里提示。</div>
+        )}
 
+      </NoticeReader>
       <Modal
         open={batchOpen}
         title="创建申请"
