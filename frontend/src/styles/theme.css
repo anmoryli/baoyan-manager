@@ -302,9 +302,20 @@ button, input, select, textarea { font-family: inherit; font-size: inherit; colo
 .file-icon.pdf { background: #f8e7e4; color: var(--err); }
 .file-icon.docx { background: var(--info-soft); color: var(--info); }
 .file-icon.img { background: var(--ok-soft); color: var(--ok); }
-.pdf-viewer { background: #e6ebf4; border-radius: var(--radius-sm); padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 12px; min-height: 240px; }
-.pdf-page { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16); max-width: 100%; }
-.pdf-toolbar { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+.pdf-viewer { background:#e8ebef; border-radius:var(--radius-sm); overflow:hidden; min-width:0; width:100%; }
+.pdf-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:4px; padding:6px; background:#f6f7f9; border-bottom:1px solid #d9dee6; font-size:12px; font-variant-numeric:tabular-nums; color:var(--text-2); }
+.pdf-toolbar .btn.sm { padding:4px 6px; }
+.pdf-toolbar .pdf-percent { min-width:48px; }
+.pdf-viewport { overflow:auto; max-height:70vh; scrollbar-gutter:stable; overscroll-behavior:contain; padding-block:8px; }
+.pdf-sheet { margin-inline:auto; text-align:center; }
+.pdf-sheet + .pdf-sheet { margin-top:12px; }
+.pdf-sheet .small { margin-top:6px; }
+.pdf-sheet .pdf-page { display:block; width:100%; height:auto; aspect-ratio:1 / 1.414; background:white; box-shadow:0 1px 5px #23304830; }
+dialog.pdf-dialog { width:min(94vw,1400px); height:92vh; border:0; padding:0; margin:auto; border-radius:12px; background:#e8ebef; box-shadow:0 20px 80px #11192b40; }
+.pdf-dialog::backdrop { background:#131b2b85; }
+.pdf-dialog .pdf-viewer { display:flex; flex-direction:column; height:100%; }
+.pdf-dialog .pdf-toolbar { padding:9px 14px; gap:8px; flex:none; }
+.pdf-dialog .pdf-viewport { max-height:none; flex:1; }
 
 /* ---------- 申请与清单 ---------- */
 .tree { font-size: 14px; }

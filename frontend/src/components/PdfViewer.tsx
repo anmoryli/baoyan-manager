@@ -1,6 +1,6 @@
 import { ResizeHandle } from './ResizeHandle'
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Maximize2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import { fetchBuffer } from '../lib/api'
@@ -21,37 +21,39 @@ type Props = {
 }
 
 /** 用 pdf.js 渲染后端生成的真实 PDF 页面（与导出文件完全一致）。 */
-export function PdfViewer({ src, mode = 'single', page = 1, onPageChange, onLoaded, width = 560, className }: Props) {
+export function PdfViewer({ src, mode = 'single', page = 1, onPageChange, onLoaded, className }: Props) {
   const [doc, setDoc] = useState<pdfjsLib.PDFDocumentProxy | null>(null)
   const [pages, setPages] = useState(0)
   const [cur, setCur] = useState(page)
-  const [scale, setScale] = useState(1)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
-  const canvasRef = useRef<HTMLCanvasElement>(null)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const renderTask = useRef<any>(null)
+  const [expanded, setExpanded] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const inline = useRef<HTMLDivElement>(null)
 
+  // 两个视图共用一份文件，关闭大窗时侧栏仍在原处。
   useEffect(() => {
-    let cancelled = false
-    setLoading(true)
+    const controller = new AbortController()
+    let task: pdfjsLib.PDFDocumentLoadingTask | undefined
+    setDoc(null)
     setError('')
-    fetchBuffer(src)
-      .then((buf) => pdfjsLib.getDocument({ data: new Uint8Array(buf), cMapUrl: '/cmaps/', cMapPacked: true, standardFontDataUrl: '/standard_fonts/' }).promise)
-      .then((d) => {
-        if (cancelled) return
-        setDoc(d)
-        setPages(d.numPages)
-        setLoading(false)
-        onLoaded?.({ pages: d.numPages })
-      })
-      .catch((e) => {
-        if (cancelled) return
-        setError(String(e?.message || e))
-        setLoading(false)
-      })
+    setLoading(true)
+    fetchBuffer(src, controller.signal).then(async buf => {
+      if (controller.signal.aborted) return
+      task = pdfjsLib.getDocument({ data: new Uint8Array(buf), cMapUrl: '/cmaps/', cMapPacked: true, standardFontDataUrl: '/standard_fonts/' })
+      const file = await task.promise
+      if (controller.signal.aborted) return
+      setDoc(file)
+      setPages(file.numPages)
+      setCur(Math.min(Math.max(1, page), file.numPages))
+      setLoading(false)
+      onLoaded?.({ pages: file.numPages })
+    }).catch(e => {
+      if (!controller.signal.aborted) setError(String(e?.message || e))
+    })
     return () => {
-      cancelled = true
+      controller.abort()
+      void task?.destroy()
     }
   }, [src])
 
@@ -59,98 +61,141 @@ export function PdfViewer({ src, mode = 'single', page = 1, onPageChange, onLoad
     setCur(Math.min(Math.max(1, page), pages || 1))
   }, [page, pages])
 
-  // 单页渲染
-  useEffect(() => {
-    if (mode !== 'single' || !doc || !canvasRef.current) return
-    let cancelled = false
-    renderTask.current?.cancel?.()
-    doc.getPage(cur).then((p) => {
-      if (cancelled || !canvasRef.current) return
-      const base = p.getViewport({ scale: 1 })
-      const s = (width / base.width) * scale
-      const vp = p.getViewport({ scale: s * (window.devicePixelRatio || 1) })
-      const canvas = canvasRef.current
-      canvas.width = Math.floor(vp.width)
-      canvas.height = Math.floor(vp.height)
-      canvas.style.width = `${Math.floor(vp.width / (window.devicePixelRatio || 1))}px`
-      canvas.style.height = `${Math.floor(vp.height / (window.devicePixelRatio || 1))}px`
-      const ctx = canvas.getContext('2d')!
-      renderTask.current = p.render({ canvasContext: ctx, viewport: vp })
-      renderTask.current.promise.catch(() => {})
-    })
-    return () => {
-      cancelled = true
-      renderTask.current?.cancel?.()
+  const change = (n: number) => {
+    setCur(n)
+    onPageChange?.(n)
+  }
+  const open = () => {
+    // 连续预览从当前可见页进入大窗。
+    const host = inline.current
+    if (mode === 'scroll' && host) {
+      const top = Math.max(0, host.getBoundingClientRect().top) + 12
+      const index = Array.from(host.children).findIndex(el => el.getBoundingClientRect().bottom > top)
+      if (index >= 0) change(index + 1)
     }
-  }, [doc, cur, scale, mode, width])
-
-  // 连续渲染
-  useEffect(() => {
-    if (mode !== 'scroll' || !doc || !scrollRef.current) return
-    let cancelled = false
-    const host = scrollRef.current
-    host.innerHTML = ''
-    const dpr = window.devicePixelRatio || 1
-    const draw = async () => {
-      for (let i = 1; i <= doc.numPages; i++) {
-        if (cancelled) return
-        const p = await doc.getPage(i)
-        const base = p.getViewport({ scale: 1 })
-        const vp = p.getViewport({ scale: (width / base.width) * scale * dpr })
-        const wrap = document.createElement('div')
-        wrap.style.cssText = 'display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:14px'
-        const canvas = document.createElement('canvas')
-        canvas.className = 'pdf-page'
-        canvas.width = Math.floor(vp.width)
-        canvas.height = Math.floor(vp.height)
-        canvas.style.width = `${Math.floor(vp.width / dpr)}px`
-        canvas.style.height = `${Math.floor(vp.height / dpr)}px`
-        const cap = document.createElement('div')
-        cap.className = 'small dim'
-        cap.textContent = `第 ${i} 页 / 共 ${doc.numPages} 页`
-        wrap.appendChild(canvas)
-        wrap.appendChild(cap)
-        host.appendChild(wrap)
-        const ctx = canvas.getContext('2d')!
-        await p.render({ canvasContext: ctx, viewport: vp }).promise.catch(() => {})
-      }
-    }
-    draw()
-    return () => {
-      cancelled = true
-    }
-  }, [doc, scale, mode, width])
+    setExpanded(true)
+    dialog.current?.showModal()
+  }
 
   if (error) return <div className="callout err">PDF 载入失败：{error}</div>
-  return (
-    <div className={cx('pdf-viewer', className)}>
-      <div className="pdf-toolbar" style={{ width: '100%' }}>
-        {mode === 'single' && (
-          <>
-            <button className="btn icon sm" disabled={cur <= 1} onClick={() => { const n = cur - 1; setCur(n); onPageChange?.(n) }} aria-label="上一页">
-              <ChevronLeft size={14} />
-            </button>
-            <span>
-              第 <b>{cur}</b> / {pages || '—'} 页
-            </span>
-            <button className="btn icon sm" disabled={cur >= pages} onClick={() => { const n = cur + 1; setCur(n); onPageChange?.(n) }} aria-label="下一页">
-              <ChevronRight size={14} />
-            </button>
-          </>
-        )}
-        <span className="grow" />
-        <button className="btn icon sm" onClick={() => setScale((s) => Math.max(0.6, +(s - 0.15).toFixed(2)))} aria-label="缩小">
-          <ZoomOut size={14} />
-        </button>
-        <span>{Math.round(scale * 100)}%</span>
-        <button className="btn icon sm" onClick={() => setScale((s) => Math.min(2.4, +(s + 0.15).toFixed(2)))} aria-label="放大">
-          <ZoomIn size={14} />
-        </button>
-      </div>
-      {loading && <div className="small dim">正在载入 PDF…</div>}
-      {mode === 'single' ? <canvas ref={canvasRef} className="pdf-page" /> : <div ref={scrollRef} style={{ width: '100%' }} />}
+  if (loading || !doc) return <div className="small dim">正在载入 PDF…</div>
+  const shared = { doc, cur, change }
+  return <>
+    <PdfSurface key={src} {...shared} continuous={mode === 'scroll'} host={inline}
+      className={className} action={open} />
+    <dialog ref={dialog} className={expanded ? 'pdf-dialog modal-mask' : 'pdf-dialog'} aria-label="PDF 大窗预览"
+      onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation() }}
+      onClick={e => { if (e.target === e.currentTarget) dialog.current?.close() }}
+      onClose={() => {
+        setExpanded(false)
+        const host = inline.current
+        if (host && mode === 'scroll') {
+          const target = host.children[cur - 1]
+          if (target) host.scrollTop += target.getBoundingClientRect().top - host.getBoundingClientRect().top
+        }
+      }}>
+      {expanded && <PdfSurface {...shared} large action={() => dialog.current?.close()} />}
+    </dialog>
+  </>
+}
+
+type SurfaceProps = {
+  doc: pdfjsLib.PDFDocumentProxy
+  cur: number
+  change: (n: number) => void
+  continuous?: boolean
+  large?: boolean
+  className?: string
+  host?: React.RefObject<HTMLDivElement>
+  action: () => void
+}
+
+function PdfSurface({ doc, cur, change, continuous, large, className, host, action }: SurfaceProps) {
+  const local = useRef<HTMLDivElement>(null)
+  const viewport = host || local
+  const [fit, setFit] = useState(0)
+  const [zoom, setZoom] = useState(100)
+  // 以滚动区的实际宽度为基准，给滚动条和纸张阴影留出空间。
+  useEffect(() => {
+    const el = viewport.current!
+    const observer = new ResizeObserver(() => setFit(Math.max(1, el.clientWidth - 16)))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [viewport])
+  useEffect(() => {
+    if (!continuous) viewport.current?.scrollTo(0, 0)
+  }, [cur, continuous, viewport])
+  const adjust = (next: number) => {
+    const el = viewport.current!
+    const ratio = next / zoom
+    const x = (el.scrollLeft + el.clientWidth / 2) * ratio - el.clientWidth / 2
+    const y = el.scrollTop * ratio
+    setZoom(next)
+    requestAnimationFrame(() => el.scrollTo(x, y))
+  }
+  const size = Math.round(fit * zoom / 100)
+  return <div className={cx('pdf-viewer', className)}>
+    <div className="pdf-toolbar">
+      {!continuous && <>
+        <button type="button" className="btn icon sm" disabled={cur <= 1} onClick={() => change(cur - 1)} aria-label="上一页"><ChevronLeft size={15}/></button>
+        <span>{cur} / {doc.numPages}</span>
+        <button type="button" className="btn icon sm" disabled={cur >= doc.numPages} onClick={() => change(cur + 1)} aria-label="下一页"><ChevronRight size={15}/></button>
+      </>}
+      <span className="grow"/>
+      <button type="button" className="btn icon sm" disabled={zoom <= 50} onClick={() => adjust(zoom - 25)} aria-label="缩小"><ZoomOut size={15}/></button>
+      <button type="button" className="btn sm pdf-percent" title="适应宽度" onClick={() => adjust(100)}>{zoom}%</button>
+      <button type="button" className="btn icon sm" disabled={zoom >= 300} onClick={() => adjust(zoom + 25)} aria-label="放大"><ZoomIn size={15}/></button>
+      <button type="button" className="btn sm" onClick={action}>{large ? <><X size={14}/>关闭</> : <><Maximize2 size={14}/>大窗</>}</button>
     </div>
-  )
+    <div className="pdf-viewport" ref={viewport}>
+      {size > 0 && (continuous
+        ? Array.from({ length: doc.numPages }, (_, i) => <PdfSheet key={i} doc={doc} number={i+1} size={size} caption/>)
+        : <PdfSheet key={cur} doc={doc} number={cur} size={size}/>)}
+    </div>
+  </div>
+}
+
+// 只绘制视口附近的纸张，连续预览放大时也不用为整份文件分配高清画布。
+function PdfSheet({ doc, number, size, caption }: { doc: pdfjsLib.PDFDocumentProxy; number: number; size: number; caption?: boolean }) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [visible, setVisible] = useState(!caption)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    if (!caption) return
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '400px' })
+    observer.observe(canvas.current!)
+    return () => observer.disconnect()
+  }, [caption])
+
+  useEffect(() => {
+    const el = canvas.current!
+    let cancelled = false
+    let task: pdfjsLib.RenderTask | undefined
+    doc.getPage(number).then(async page => {
+      if (cancelled) return
+      const base = page.getViewport({ scale: 1 })
+      el.style.aspectRatio = base.width + ' / ' + base.height
+      if (!visible) {
+        el.width = el.height = 1
+        return
+      }
+      // 显示尺寸只设宽度。内部像素按屏幕密度重绘，限制单页的内存占用。
+      const pixels = Math.min(size * window.devicePixelRatio, 4096, Math.sqrt(16000000 * base.width / base.height))
+      const vp = page.getViewport({ scale: pixels / base.width })
+      el.width = Math.round(vp.width)
+      el.height = Math.round(vp.height)
+      task = page.render({ canvasContext: el.getContext('2d')!, viewport: vp })
+      await task.promise
+    }).catch(e => {
+      if (!cancelled) setError(String(e?.message || e))
+    })
+    return () => { cancelled = true; task?.cancel() }
+  }, [doc, number, size, visible])
+  return <div className="pdf-sheet" style={{ width: size }}>
+    {error && <div className="callout err">第 {number} 页显示失败，{error}</div>}
+    <canvas ref={canvas} className="pdf-page" aria-label={'第 ' + number + ' 页'}/>
+    {caption && <div className="small dim">第 {number} 页 / 共 {doc.numPages} 页</div>}
+  </div>
 }
 
 // ---------------------------------------------------------------- 右侧面板
