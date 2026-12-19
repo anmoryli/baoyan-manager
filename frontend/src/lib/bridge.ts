@@ -2,6 +2,7 @@
 declare global {
   interface Window {
     byq?: {
+      paneWidth: (pane: string, width?: number) => Promise<number | undefined>
       reader?: {
         open: (id: string, url: string) => Promise<string | undefined>
         layout: (id: string, box: { x: number; y: number; width: number; height: number; zoom: number } | null) => void

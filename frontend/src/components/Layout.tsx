@@ -1,3 +1,4 @@
+import { ResizeHandle } from './ResizeHandle'
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { Bell, BookOpen, Calendar, Compass, FileText, FolderOpen, Home, Info, Layers, ShieldCheck } from 'lucide-react'
@@ -33,6 +34,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="app">
       <nav className="sidebar" aria-label="主导航">
+        <ResizeHandle pane="navigation" />
         <div className="brand">
           <div className="brand-mark">保</div>
           <div>

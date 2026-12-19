@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 // 只向页面暴露必要的能力；页面无法直接访问 Node。
 contextBridge.exposeInMainWorld('byq', {
+  paneWidth: (pane, width) => ipcRenderer.invoke('byq:pane-width', pane, width),
   reader: {
     open: (id, url) => ipcRenderer.invoke('byq:reader-open', id, url),
     layout: (id, box) => ipcRenderer.send('byq:reader-layout', id, box),

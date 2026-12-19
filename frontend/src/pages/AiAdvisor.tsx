@@ -1,3 +1,4 @@
+import { ResizeHandle } from '../components/ResizeHandle'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowUp, ArrowUpRight, CalendarDays, FilePenLine, GraduationCap, History, ListChecks, Plus, ArrowDown, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Compass, ExternalLink, HelpCircle, Loader2, MessageSquare, Play, RotateCcw, Settings, Square, Unplug, XCircle } from 'lucide-react'
@@ -377,7 +378,8 @@ export default function AiAdvisor() {
         </div>
       )}
 
-      <div className="advisor-body">
+      <div className="advisor-body resizable-grid">
+        <ResizeHandle pane="conversations" />
         <aside className="advisor-history" aria-label="会话记录">
           <div className="history-head">
             <button type="button" className="new-session" onClick={showStart} disabled={running || starting}>

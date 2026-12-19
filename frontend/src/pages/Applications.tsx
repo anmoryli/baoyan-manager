@@ -1,3 +1,4 @@
+import { ResizeHandle } from '../components/ResizeHandle'
 import { NoticeReader } from '../components/NoticeReader'
 import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -208,7 +209,8 @@ export default function Applications() {
         </div>
       </div>
 
-      <div className="split" style={{ gridTemplateColumns: '300px 1fr' }}>
+      <div className="split resizable-grid">
+        <ResizeHandle pane="schools" />
         <div className="card" style={{ padding: '12px 10px' }}>
           <div className="tree">
             {tree.length === 0 ? (
@@ -1103,7 +1105,8 @@ function PreviewTab({ app, reload, setTab }: { app: Application; reload: () => P
   const issues = info?.validation || []
 
   return (
-    <div className="layout-panel">
+    <div className="layout-panel resizable-grid">
+        <ResizeHandle pane="layout" />
       <div className="stack">
         <div className="card">
           <div className="card-title">

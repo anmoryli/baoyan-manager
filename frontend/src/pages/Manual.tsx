@@ -1,3 +1,4 @@
+import { ResizeHandle } from '../components/ResizeHandle'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, BookOpen, Search } from 'lucide-react'
 import { api, ApiError, fileUrl } from '../lib/api'
@@ -215,7 +216,8 @@ export default function Manual() {
       {visible.length === 0 ? (
         <Empty title="没有找到相关内容" desc="换个关键词试试，例如 备份、提醒、导出。" action={<button className="btn sm" onClick={() => setQ('')}>显示全部章节</button>} />
       ) : (
-        <div className="manual">
+        <div className="manual resizable-grid">
+        <ResizeHandle pane="manual" />
           <nav className="manual-toc" aria-label="手册目录">
             {q.trim() && <div className="small dim" style={{ padding: '4px 10px' }}>匹配 {visible.length} 个章节</div>}
             {visible.map((s) => (

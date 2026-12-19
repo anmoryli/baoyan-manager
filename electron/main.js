@@ -44,7 +44,10 @@ function loadSettings() {
 function saveSettings() {
   try {
     fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2))
-  } catch (_) {}
+  } catch (error) {
+    log('保存桌面设置失败', error.message)
+    throw error
+  }
 }
 let settings = loadSettings()
 
@@ -326,6 +329,16 @@ async function convertDocx(src, dst) {
 // ---------------------------------------------------------------- IPC
 function registerIpc() {
   closeReader = require('./notice-reader').installReader(() => win, log)
+  // 只在松开分隔条或键盘调整后写入当前用户的桌面设置。
+  const panes = new Set(['navigation', 'detail', 'notice', 'conversations', 'schools', 'layout', 'manual', 'calendar', 'planner'])
+  ipcMain.handle('byq:pane-width', (event, pane, width) => {
+    if (event.sender !== win?.webContents || !panes.has(pane)) throw Error('未知侧栏')
+    if (width === undefined) return settings.paneWidths?.[pane]
+    if (!Number.isInteger(width) || width < 100 || width > 1600) throw Error('侧栏宽度不合法')
+    settings.paneWidths = { ...settings.paneWidths, [pane]: width }
+    saveSettings()
+    return width
+  })
   ipcMain.handle('byq:openExternal', (_e, url) => {
     if (typeof url === 'string' && /^https?:\/\//i.test(url)) shell.openExternal(url)
   })

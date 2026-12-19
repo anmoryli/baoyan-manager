@@ -1,3 +1,4 @@
+import { ResizeHandle } from '../components/ResizeHandle'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Bookmark, FolderOpen, Layers, AlertTriangle, ArrowRight, Bell, Calendar, CheckCircle2, ChevronDown, ChevronRight, Compass, ExternalLink, FileWarning, Plus, Trash2, User, X } from 'lucide-react'
@@ -181,7 +182,8 @@ export default function Home() {
         <button onClick={() => nav('/materials')}><FolderOpen /><span>材料库文件<strong>{stats.materials ?? 0}</strong></span></button>
         <button onClick={() => nav('/notices?favorite=1')}><Bookmark /><span>收藏的通知<strong>{stats.favorites ?? 0}</strong></span></button>
       </div>
-      <div className="desk">
+      <div className="desk resizable-grid from-right">
+        <ResizeHandle pane="planner" />
         <div className="agenda">
           {due.length > 0 && <section className="card daily">
             <h2>今日待办 · {due.length}</h2>

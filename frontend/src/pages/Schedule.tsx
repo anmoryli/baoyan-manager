@@ -1,3 +1,4 @@
+import { ResizeHandle } from '../components/ResizeHandle'
 import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -518,7 +519,8 @@ export default function Schedule() {
       />
 
       {tab === 'calendar' && (
-        <div className="split" style={{ gridTemplateColumns: '1fr 300px' }}>
+        <div className="split resizable-grid from-right">
+        <ResizeHandle pane="calendar" />
           <div>
             <div className="row" style={{ marginBottom: 10 }}>
               <button className="btn icon" onClick={() => shiftMonth(-1)} aria-label="上个月">

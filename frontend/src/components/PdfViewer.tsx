@@ -1,3 +1,4 @@
+import { ResizeHandle } from './ResizeHandle'
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut } from 'lucide-react'
 import * as pdfjsLib from 'pdfjs-dist'
@@ -177,6 +178,7 @@ export function RightPanel() {
   if (!panel) return null
   return (
     <aside className="right-panel" aria-label="详情面板">
+      {panel.key.startsWith('notice-') ? <ResizeHandle key="notice" pane="notice" /> : <ResizeHandle key="detail" pane="detail" />}
       <div className="right-panel-head">
         <div className="right-panel-title" title={panel.title}>
           {panel.title}

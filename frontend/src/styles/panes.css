@@ -1,0 +1,52 @@
+/* 侧栏和分隔条共用一个宽度。单栏布局不占用分隔条空间。 */
+.sidebar,.right-panel,.resizable-grid { position:relative; }
+.resize-handle {
+  position:absolute; z-index:4; top:0; bottom:0; width:10px; cursor:col-resize;
+  touch-action:none; display:flex; justify-content:center; outline:0;
+}
+.resize-handle::before {
+  content:""; width:2px; height:100%; background:transparent;
+  transition:background .15s;
+}
+.resize-handle::after {
+  content:""; position:absolute; top:clamp(12px, 44%, 300px); height:34px; width:4px;
+  background:#9daec4; border-radius:5px;
+}
+.resize-handle:is(:focus-visible,:hover,:active)::before,
+.resize-handle:is(:focus-visible,:hover,:active)::after { background:#5680cc; }
+body.resizing,body.resizing * { cursor:col-resize!important; user-select:none!important; }
+body.resizing iframe { pointer-events:none; }
+.sidebar > .resize-handle { right:-5px; }
+.right-panel > .resize-handle { left:-2px; }
+@media(min-width:901px) {
+  .sidebar { width:var(--pane-size,232px); flex-basis:var(--pane-size,232px); }
+  .brand-mark { flex:none; }
+  .brand > div:last-child { min-width:0; }
+  .right-panel { width:var(--pane-size,400px); flex-basis:var(--pane-size,400px); }
+}
+@media(max-width:900px) {
+  .sidebar > .resize-handle { display:none; }
+  .right-panel { position:fixed; width:min(100%,var(--pane-size,440px)); }
+}
+.resizable-grid > .resize-handle { left:calc(var(--pane-size) + var(--half-gap,0px) - 5px); }
+.resizable-grid.from-right > .resize-handle { left:auto; right:calc(var(--pane-size) + var(--half-gap,0px) - 5px); }
+.resizable-grid.split { --half-gap:10px; }
+.resizable-grid.desk { --half-gap:11px; }
+.resizable-grid.layout-panel { --half-gap:9px; }
+.resizable-grid.manual { --half-gap:14px; }
+.resizable-grid > :not(.resize-handle) { min-width:0; }
+@container (min-width:851px) {
+  .resizable-grid:is(.split,.manual,.layout-panel) { grid-template-columns:var(--pane-size) minmax(0,1fr); }
+  .resizable-grid.split.from-right { grid-template-columns:minmax(0,1fr) var(--pane-size); }
+}
+@container (min-width:861px) {
+  .resizable-grid.desk { grid-template-columns:minmax(0,1fr) var(--pane-size); }
+}
+@container (min-width:651px) {
+  .resizable-grid.advisor-body { grid-template-columns:var(--pane-size) minmax(0,1fr); }
+}
+@container (max-width:850px) {
+  .resizable-grid:is(.split,.layout-panel,.manual) > .resize-handle { display:none; }
+}
+@container (max-width:860px) { .desk > .resize-handle { display:none; } }
+@container (max-width:650px) { .advisor-body > .resize-handle { display:none; } }
