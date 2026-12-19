@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>保研这一路 · 从大一到录取的校园指南</title>
+<meta name="description" content="按年级找出本周能做的三件事，了解推免资格、选校、申请、复试、待录取和入学。还有学长学姐的亲身经历和紧张时能用的小办法。">
+<style>
+/* 整页只有这一个文件，插图、排版和交互离线也能用。 */
+:root{--ink:#143d3a;--leaf:#155e50;--muted:#506864;--paper:#fbf9f2;--line:#d8e0d8;--orange:#a14426;--song:'STZhongsong','Songti SC','Noto Serif CJK SC',SimSun,serif}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 'Segoe UI','PingFang SC','Microsoft YaHei UI','Noto Sans SC',sans-serif}
+main,header,footer{width:min(1120px,90%);margin:auto}
+a{color:var(--leaf);text-underline-offset:4px;text-decoration-thickness:1px}
+a:hover{color:var(--orange)}
+a:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid #cf6e36;outline-offset:4px}
+h1,h2,h3,p,blockquote,ol{margin:0}
+h1,h2,h3{font-family:var(--song);font-weight:500;line-height:1.35;text-wrap:balance}
+h2{font-size:clamp(29px,3.1vw,41px)}
+h3{font-size:24px}
+p{color:var(--muted)}
+header,nav,.row,.brand,footer{display:flex;align-items:center}
+header,footer,.row{justify-content:space-between;gap:16px}
+header{height:82px}
+.brand{gap:10px;font:600 21px var(--song);letter-spacing:1px}
+.brand svg{width:36px}
+nav{gap:clamp(16px,3vw,40px);font-size:14px}
+nav a,.cta,.brand{text-decoration:none}
+.cover{position:relative;isolation:isolate;background:#e1efe5;border-radius:26px;overflow:hidden}
+.cover>svg{position:absolute;z-index:-1;height:100%;right:0;bottom:0;max-width:68%;object-fit:contain}
+.intro{padding:clamp(32px,4.2vw,62px);background:linear-gradient(90deg,#e1efe5 0 36%,transparent 68%);position:relative}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;letter-spacing:2px;color:var(--leaf);margin-bottom:12px}
+.eyebrow:before{content:'';width:28px;height:2px;background:#c3774c}
+h1{font-size:clamp(42px,4.75vw,65px);line-height:1.22;letter-spacing:.015em}
+h1 em{font-style:normal;position:relative}
+h1 em:after{content:'';position:absolute;left:0;right:0;bottom:-6px;height:8px;border-top:4px solid #e4a666;border-radius:50%;transform:rotate(-2deg)}
+.intro p{margin:20px 0 23px;max-width:min(26em,47%);text-wrap:balance;color:#355651}
+.cta{display:inline-flex;align-items:center;gap:24px;background:var(--leaf);color:white;padding:10px 20px;border-radius:40px;font-size:15px}
+.cta:hover{background:#103d36;color:white}
+.cta span{font-size:21px;line-height:1}
+section{margin-block:74px}
+#year{margin-top:42px}
+.tabs{display:flex;gap:4px;background:#e8eee7;padding:4px;border-radius:30px;flex:none}
+button{font:inherit;color:inherit;cursor:pointer}
+.tabs button{border:none;background:none;border-radius:30px;padding:6px 20px;font-size:15px;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:var(--ink);color:white}
+.tabs button:hover:not([aria-pressed=true]){background:#fff}
+.plans{margin-top:22px;position:relative}
+.plan{display:grid;grid-template-columns:32% 1fr;gap:30px;align-items:center;padding:24px 32px;background:#fffefa;border:1px solid #e2e5da;border-radius:18px;box-shadow:0 7px 24px #163e3406}
+.plan[hidden]{display:none}
+.plan h3{margin:6px 0 10px}
+.plan p{font-size:14px;max-width:22em}
+.num{font:italic 19px Georgia,serif;color:var(--orange)}
+.plan ol{list-style:none;counter-reset:step;padding:0;border-left:1px solid var(--line);padding-left:30px}
+.plan li{display:flex;align-items:baseline;gap:14px;font-size:15px;padding:7px 0;counter-increment:step}
+.plan li:before{content:counter(step);font:italic 17px/26px Georgia,serif;flex:none;width:26px;text-align:center;background:#f7e7d2;color:#9c4822;border-radius:50%}
+small,.note{font-size:13px;color:var(--muted)}
+.note{margin-top:10px}
+.split{display:grid;grid-template-columns:32% 1fr;gap:5%;align-items:start}
+.lead p{margin:14px 0 20px}
+.lead a{font-weight:600;font-size:15px}
+details{border-bottom:1px solid #cddbd2}
+details:first-child{border-top:1px solid #cddbd2}
+summary{cursor:pointer;display:flex;gap:16px;align-items:center;padding:17px 0;list-style:none;font-weight:600;line-height:1.6}
+summary::-webkit-details-marker{display:none}
+summary:after{content:'+';font:22px/26px 'Segoe UI',sans-serif;margin-left:auto;width:28px;height:28px;text-align:center;flex:none;border-radius:50%;background:#e6ede4;color:var(--leaf)}
+details[open] summary:after{content:'−';color:white;background:var(--leaf)}
+summary:hover{color:var(--orange)}
+summary .num{min-width:24px}
+details p{padding:0 14px 16px 40px;font-size:15px}
+details b{color:var(--ink)}
+.actions{display:flex;gap:18px;margin-top:20px;flex-wrap:wrap}
+.textbtn{border:0;border-bottom:1px solid currentColor;background:none;padding:0 0 2px;font-size:14px;color:var(--leaf)}
+.product{background:#123f39;color:var(--paper);border-radius:24px;display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:6%;padding:clamp(25px,4vw,54px);overflow:hidden}
+.product p,.product small{color:#d3e6dc}
+.product p{margin:16px 0}
+.product .eyebrow{color:#ffcd91}
+.example{background:#fffcf4;color:var(--ink);padding:23px 26px;box-shadow:8px 8px #93b7a4;border-radius:6px;transform:rotate(-1deg)}
+.example .row{font-size:14px;margin-bottom:10px}
+.example small{color:var(--muted)}
+.example div+div{display:grid;grid-template-columns:57px 1fr;gap:12px;align-items:baseline;font-size:14px;border-top:1px dashed #bccfc5;padding:11px 0}
+.example b{color:var(--orange)}
+#rest{background:#f6e9d8;border-radius:24px;padding:clamp(24px,3.5vw,46px)}
+#rest details{border-color:#dfcbb1}
+#rest summary:after{background:#fffcf5;color:#894428}
+#rest details p{padding-left:0}
+#rest .note{border-top:1px solid #dfcbb1;padding-top:16px;margin-top:22px}
+.stories{display:grid;grid-template-columns:1fr 1fr;gap:44px;margin-top:25px}
+.story{border-top:2px solid #8faea1;padding:20px 0}
+.story h3{margin:9px 0}
+.story p{font-size:15px;margin:10px 0 14px}
+.story a{font-size:14px}
+#sources{margin:34px 0 0}
+.refs{display:grid;grid-template-columns:repeat(2,1fr);gap:9px 26px;margin:5px 0 20px;padding:0;list-style:none;font-size:14px}
+footer{padding:22px 0 34px;flex-wrap:wrap;font-size:13px;color:var(--muted)}
+@media(max-width:960px){
+ .cover>svg{max-width:none;width:73%;height:auto}
+
+ .intro p{max-width:47%}
+ .intro{background:linear-gradient(90deg,#e1efe5 0 46%,transparent 76%)}
+ .plan{padding:20px;gap:15px}.plan ol{padding-left:16px}
+ .tabs button{padding:6px 13px}
+}
+@media(max-width:760px){
+ header{height:auto;align-items:flex-start;flex-direction:column;gap:10px;padding:18px 0}
+ nav{width:100%;justify-content:space-between;gap:4px;font-size:13px}
+ .intro{background:none;padding:26px 22px 0}
+ .intro p{max-width:none;font-size:15px;margin:15px 0}
+ .eyebrow{letter-spacing:1px}
+ .cover>svg{position:relative;display:block;width:100%;height:auto;margin-top:-8px}
+ h1{font-size:clamp(33px,8.1vw,47px)}
+ .cta{font-size:14px;padding:8px 16px}
+ section{margin-block:45px}
+ #year .row{align-items:start;flex-direction:column}
+ .tabs{width:100%;gap:0}.tabs button{padding:7px 4px;flex:auto;font-size:14px}
+ .plan,.split,.product,.stories,.refs{grid-template-columns:1fr;gap:18px}
+ .plan ol{border:0;border-top:1px solid var(--line);padding:8px 0 0}
+ .plan p{max-width:none}
+ .plan li{gap:9px;align-items:flex-start}
+ .plan li:before{margin-top:1px}
+ .lead p{margin:10px 0}
+ summary{gap:10px;font-size:15px}
+ details p{padding:0 0 16px 0}
+ .example{transform:none;padding:14px;box-shadow:4px 5px #93b7a4}
+ .example .row{flex-wrap:wrap;gap:4px}
+ .stories,.refs{gap:8px}
+ .story h3{font-size:22px}
+}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+@media print{
+ body{background:white;font-size:11pt}main,header,footer{width:100%}
+ nav,.tabs,.cta,.actions,footer a,summary:after{display:none}
+ .plan[hidden]{display:grid}
+ section{margin-block:22px}
+ .plan,details,.product,.story{break-inside:avoid}
+ .cover,.product,#rest{print-color-adjust:exact}
+ .split{display:block}.plan{margin-top:10px}.plan li,details p{font-size:11pt}
+}
+</style>
+</head>
+<body id="top">
+<header>
+<a href="#top" class="brand"><svg viewBox="0 0 40 40" fill="none" aria-hidden="true"><rect width="40" height="40" rx="13" fill="#155e50"/><path d="M6 16 34 8 26 32 19 24 13 29 14 21Z" fill="#fff5da"/><path d="m14 21 20-13-15 16-6 5Z" fill="#f4b775"/></svg>保研这一路</a>
+<nav aria-label="页内导航"><a href="#year">按年级看</a><a href="#route">保研流程</a><a href="#tool">保研助手</a><a href="#rest">缓一缓</a><a href="#posts">经验帖</a></nav>
+</header>
+<main>
+<div class="cover">
+<div class="intro">
+<div class="eyebrow">保研全流程管理 · 学生指南</div>
+<h1>从大一到录取，<br>先走好<em>下一步。</em></h1>
+<p>大一想弄懂规则，大三忙着投学校？选个年级，看看保研助手怎样帮你备材料、跟进申请、记截止日期。</p>
+<a class="cta" href="#year">找到我的起点 <span aria-hidden="true">↓</span></a>
+</div>
+<!-- 校园插画用矢量图绘制，缩放和打印都能保持清晰。 -->
+<svg viewBox="0 0 710 470" preserveAspectRatio="xMaxYMax meet" aria-hidden="true">
+<defs>
+<linearGradient id="dawn" x2="0" y2="1"><stop stop-color="#e1efe5"/><stop offset="1" stop-color="#fbe2af"/></linearGradient>
+<linearGradient id="veil"><stop stop-color="#e1efe5"/><stop offset="1" stop-color="#e1efe5" stop-opacity="0"/></linearGradient>
+<pattern id="w" width="22" height="34" patternUnits="userSpaceOnUse"><path d="M5 27V12a6 6 0 0 1 12 0v15Z" fill="#32615b"/><path d="M11 6v21M5 16h12" stroke="#ffdda2" stroke-width="1.5"/></pattern>
+<g id="tree"><path fill="currentColor" d="M0 0Q-62 126 0 122 59 125 0 0Z"/><path d="M0 45v98M-14 84l14 14 12-28" fill="none" stroke="#264e47" stroke-width="3"/></g>
+<g id="hall"><path fill="#edb279" d="M0 234h193v100H0z"/><path fill="#fff1ce" d="M0 239h193v10H0z"/><path fill="url(#w)" d="M2 239h188v68H2z"/><path fill="#29504d" d="m-8 235 23-28h155l28 28z"/><path d="M8 215h168" stroke="#518073" stroke-width="3"/></g>
+</defs>
+<rect width="710" height="470" fill="url(#dawn)"/>
+<circle cx="514" cy="161" r="107" fill="#f5c47b"/>
+<path d="M83 134h202q-29-7-67-7-17-28-53-5-46 1-82 12m400 6h199q-18-8-71-9-35-32-60-1-37 2-68 10" fill="#fffae8"/>
+<path d="M0 245Q96 140 252 206T504 191Q640 135 710 192V470H0" fill="#bad3bc"/>
+<path d="M0 257q93-72 195-21t264-8q78-40 251-14v256H0" fill="#83a998"/>
+<g stroke="#28554d" stroke-width="2.3" fill="none" stroke-linecap="round"><path d="m472 109q8 0 12 5 3-7 12-9m14-23q5 0 9 4 3-5 10-6m-15 43q6 0 9 4 3-6 10-6"/></g>
+<g transform="translate(9 9)">
+<use href="#hall" x="146"/><use href="#hall" x="435"/>
+<path d="M352 155h79v128h-79z" fill="#fff0ce"/><path d="M416 155h15v127h-15z" fill="#cf895e"/>
+<path d="M393 52v39" stroke="#28534e" stroke-width="3"/><path d="M393 53l33 9-33 9Z" fill="#c5643c"/>
+<path d="M341 157l28-31 23-48 22 48 28 31Z" fill="#1e4e4a"/><path d="M393 85l3 42 28 30h-22l-13-30Z" fill="#3e7365"/>
+<circle cx="392" cy="184" r="19" stroke="#335a53" stroke-width="5" fill="#fff4d6"/><path d="M392 170v14l9 6" fill="none" stroke="#243f3b" stroke-width="3"/>
+<path d="M277 258 392 200 508 258v72H277Z" fill="#244e4a"/>
+<path d="M267 257 392 205 518 257ZM276 260h234v7H276z" fill="#fff0cf"/>
+<path d="M301 250 392 214 485 250Z" fill="#da945e"/>
+<path d="M293 267v57m32-57v57m33-57v57m34-57v57m33-57v57m34-57v57m33-57v57" stroke="#ffebc1" stroke-width="13"/>
+<path d="M273 322h240v6H273zm-8 9h256v6H265zm-9 9h274v6H256z" fill="#f7cd90"/>
+</g>
+<path d="M0 334q160-80 313 25 184-13 397-60v171H0Z" fill="#87aa7a"/>
+<path d="M336 356h130Q285 396 626 470H312q-96-75 24-114" fill="#f5d9a2"/>
+<use href="#tree" transform="translate(174 171) scale(1.4)" color="#376d5c"/>
+<use href="#tree" transform="translate(239 250) scale(.86)" color="#54866a"/>
+<use href="#tree" transform="translate(589 203) scale(1.17)" color="#477357"/>
+<use href="#tree" transform="translate(664 113) scale(1.9)" color="#2e6052"/>
+<path d="M0 312q58-27 102 13 95-52 185 41-60 24-15 104H0ZM710 307q-50-42-90 7-54-6-65 31t-102 27q73 47 257 78Z" fill="#266052"/>
+<path d="M0 382q52-59 153-8 41-13 85 56 88-20 151 40H0zm710-12q-83-26-103 22-35-18-61 12l164 66Z" fill="#143f3b"/>
+<g fill="#ffd591"><circle cx="163" cy="383" r="4"/><circle cx="207" cy="412" r="3"/><circle cx="186" cy="409" r="3"/><circle cx="611" cy="411" r="3"/><circle cx="641" cy="390" r="4"/><circle cx="652" cy="410" r="3"/></g>
+<path d="M82 200q91 5 141-70c45-71-34-59-17-25s83-4 109-32" fill="none" stroke="#668e7d" stroke-width="2" stroke-dasharray="5 6"/>
+<path d="m277 56 88-30-38 80-12-31Z" fill="#fffdf2" stroke="#bccec0"/><path d="m315 75 50-49-61 40 1 23z" fill="#cc7042"/>
+<rect width="184" height="470" fill="url(#veil)"/>
+</svg>
+</div>
+<section id="year" aria-labelledby="yearTitle">
+<div class="row"><h2 id="yearTitle">这周，从哪儿开始？</h2>
+<div class="tabs" role="group" aria-label="选择年级">
+<button aria-pressed="true" aria-controls="y1">大一</button><button aria-pressed="false" aria-controls="y2">大二</button><button aria-pressed="false" aria-controls="y3">大三</button><button aria-pressed="false" aria-controls="y4">毕业年级</button>
+</div></div>
+<div class="plans" aria-live="polite">
+<article id="y1" class="plan"><div><span class="num">01 / 04</span><h3>先弄懂本校怎么算分</h3><p>第一次听说保研？这学期先照顾好课业，给自己留点时间试试喜欢的方向。</p></div>
+<ol><li>到学院官网搜“推免工作细则”，找到最近一届的文件。</li><li>圈出算排名的课程、成绩怎么算、外语有没有要求。拿不准的问教务老师。</li><li>挑一门最吃力的课，约一次答疑。给本学期成绩单和证书建个文件夹。</li></ol></article>
+<article id="y2" class="plan"><div><span class="num">02 / 04</span><h3>找一件想做深的事</h3><p>读研会花很长时间研究一个问题。用一次小尝试，看看你喜欢这个过程吗？</p></div>
+<ol><li>按学院规则看一次自己的成绩，确认下学期最该用力的课程。</li><li>选一个好奇的问题，去听组会、读篇论文，或问老师能否参与小项目。</li><li>给做过的事写三句话。解决了什么？你做了哪一步？结果怎样？把作品和证明放在一起。</li></ol></article>
+<article id="y3" class="plan"><div><span class="num">03 / 04</span><h3>从一所真想去的学校开始</h3><p>现在才准备，就拿最近一份还来得及的通知练手。先走通一遍，再决定投几所。</p></div>
+<ol><li>问清本校资格申请时间，核对排名证明、成绩单、外语成绩何时能开。</li><li>选一个方向，对照目标学院官网写下条件、报名入口、截止时间和缺的材料。</li><li>写一页简历，找同学做一次模拟面试。请对方追问你最熟悉的项目。</li></ol></article>
+<article id="y4" class="plan"><div><span class="num">04 / 04</span><h3>盯紧每一次确认</h3><p>学校系统和研招网都要看。最容易漏掉的，往往是邮件里那句“请在规定时间内回复”。</p></div>
+<ol><li>核对本校推荐公示和系统资格，保存学院招生办的电话、邮箱和官网。</li><li>把每个志愿的复试、待录取回复期限分别记下来，确认后再查系统状态。</li><li>拟录取后跟进公示、毕业和报到要求。还在等结果时，把候补期限和其他升学、求职安排也写下来。</li></ol></article>
+</div>
+<p class="note">按四年制本科举例。五年制同学可以把“大三”这页放到毕业前一年看。各校安排不同，具体时间看自己这一届的通知。</p>
+</section>
+
+<section id="route" class="split">
+<div class="lead"><div class="eyebrow">从准备到入学</div><h2>保研，要过哪几关？</h2>
+<p>保研，正式名称叫“推荐免试攻读研究生”。本科学校决定推荐谁，接收院校考核后决定录取谁。免去的是初试，后面还有申请、复试和网上确认。</p>
+<p>校内推荐和校外申请可能同时进行。把两边的截止时间放在同一张日历里，少漏一件事。</p>
+<a href="https://yz.chsi.com.cn/tm/" target="_blank" rel="noopener">打开研招网推免服务系统 ↗</a>
+<div class="actions"><button class="textbtn" id="toggle">展开全部流程</button><button class="textbtn" id="print">打印整份指南</button></div>
+</div>
+<div id="steps">
+<details open><summary><span class="num">01</span>查资格，先找到本校的那份文件</summary>
+<p>在学校教务处和学院官网分别找推免办法。确认所在专业的推荐条件、学分和成绩要求、排名范围、外语门槛、加分项目和证明截止日。比如长江大学外国语学院曾在细则里写明按必修课首次加权成绩计分。<a href="https://fl.yangtzeu.edu.cn/info/1076/11705.htm" target="_blank" rel="noopener">看看一份真实细则 ↗</a></p>
+<p><b>差一点够到排名怎么办？</b> 先核对计分明细、申请和复核期限，再给考研或求职留出时间。</p></details>
+<details><summary><span class="num">02</span>选学校，也选未来几年的生活</summary>
+<p>把招生目录、培养方案、导师主页放在一起看。学硕、专硕和直博分别怎么培养？读几年、学费和住宿怎样、毕业要完成什么？有的方向要提前联系导师，按学院说明来。</p>
+<p>给老师发邮件时，用几句话介绍自己的经历，提一个和对方研究有关的具体问题。如果有机会，问问在读同学平时怎样开组会、遇到困难时谁来指导。</p></details>
+<details><summary><span class="num">03</span>备材料，先做一套能复用的底稿</summary>
+<p>先备好简历、成绩单、排名证明、外语成绩、个人陈述和能说明你做过什么的作品。按申请要求补齐申请表、证书、签章和推荐信。需要老师写信时，提前发去简历、截止时间和提交方式。</p>
+<p>每投一所，复查一次学校名称、附件顺序、页数、大小、签名和提交渠道。<a href="https://sfl.pku.edu.cn/tzgg/730222ca50d84d62aff79ea9c93ef542.htm" target="_blank" rel="noopener">北大外国语学院的申请说明</a>里，连推荐信怎样签封都写得很具体。</p></details>
+<details><summary><span class="num">04</span>看夏令营和预推免，自己掌握节奏</summary>
+<p>有些学院在暑假办夏令营，方便大家了解方向、接触老师。有些学院另开预推免报名，提前收材料或安排考核。活动内容和后续安排要看当年的学院原文。<a href="https://yz.scu.edu.cn/zsxx/Details/16ff5916-8421-4ff0-bd4c-a65513b94cab" target="_blank" rel="noopener">看看四川大学的夏令营通知 ↗</a></p>
+<p>没赶上夏令营，可以继续查预推免和正式接收公告。提交后保存回执，检查邮件、垃圾箱和报名系统，记下是否还要确认参营或补交材料。</p></details>
+<details><summary><span class="num">05</span>准备考核，把自己的经历讲明白</summary>
+<p>看清有没有笔试、机试、外语问答或作品展示。练一遍一分钟自我介绍，再试着不用幻灯片，讲清一个项目的问题、方法、个人贡献、结果和局限。</p>
+<p>线下面试查好路线和证件，线上面试提前试设备。两场冲突，尽早问学院能否调整。刚考完就记下三个追问，补好最没把握的一个。</p></details>
+<details><summary><span class="num">06</span>向本校申请推荐，核对公示</summary>
+<p>按校内通知提交申请和证明，完成学院要求的审核或答辩。公示期间核对姓名、成绩、名次和推荐结果，发现疑问按公布的渠道及时申请复核。</p>
+<p>拿到目标院校的积极回复后，仍要完成本校推荐手续。登录研招网核对本人资格，信息有误及时联系本校负责推免的老师。</p></details>
+<details><summary><span class="num">07</span>去研招网填志愿，分清两次确认</summary>
+<p>用学信网账号登录，查看资格、填写资料、按页面提示缴费和填报志愿。核对招生单位、院系、专业、研究方向和学位类型，按各校要求完成复试。若还在候补，及时询问递补方式，继续关注其他院校的接收机会。</p>
+<p><b>确认复试通知</b>，表示接受考核安排。<b>确认待录取通知</b>，关系到最终去向。逐条看清回复期限，即使已经参加过校方考核，也要跟进系统通知。</p>
+<p><b>待录取只能接受一个。</b> 接受后，系统将停止其他志愿填报和复试、待录取通知的接收确认。点之前再核对学校、方向和培养方式。<a href="https://yz.chsi.com.cn/help/tm.jsp?id=3ted4fgnirqzr64p&amp;tagid=a5etzz7dbkuvguvp" target="_blank" rel="noopener">读研招网原文 ↗</a></p>
+<p>以 2027 年入学为例，2026 年 9 月 21 日开始填志愿，9 月 22 日起可确认复试通知，9 月 24 日起可确认待录取。其他届请看<a href="https://yz.chsi.com.cn/tm/" target="_blank" rel="noopener">当年时间表</a>。</p></details>
+<details><summary><span class="num">08</span>确认之后，跟到毕业和入学</summary>
+<p>查系统状态和拟录取公示，保存确认记录。按接收单位通知办理体检、政审、调档、录取通知书寄送和报到。继续完成毕业论文、学分和毕业学年的考核，按要求准备毕业证、学位证及复查材料。</p>
+<p><a href="https://www.moe.gov.cn/srcsite/A15/moe_778/s3261/202609/t20260923_1451734.html" target="_blank" rel="noopener">教育部招生规定</a>明确，已被录取的推免生不得再报名参加当年全国统一考试、单独考试。接收条件也可以参考<a href="https://admission.ucas.edu.cn/ShowArticle/Article/1beb211c-ea0d-4c97-b5ce-61efa7addfcd/1ce07edb-44cc-4973-a974-a5b84626e5e5" target="_blank" rel="noopener">国科大接收章程</a>。</p></details>
+</div></section>
+
+<section id="tool" class="product"><div>
+<div class="eyebrow">保研全流程管理 · Windows 桌面应用</div>
+<h2>三所学校，三份要求。<br>一眼看清还差什么。</h2>
+<p>把成绩和经历填进个人档案，常用文件放进材料库。看到合适的招生通知就建一份申请，给每所学校单独排材料、查缺项、记截止时间。</p>
+<p>赶时间时，问问 AI 助手“这周哪些申请还缺材料？”再点回学院原文核对。最后提交和确认，记得亲自去学校系统和研招网办理。</p>
+<small>使用 AI 时，问题和相关档案、匹配到的材料内容会发给模型服务。涉及个人隐私的内容请先检查。</small>
+</div><div class="example"><div class="row"><h3>我的申请清单</h3><small>示例 · 虚构安排</small></div>
+<div><b>周一</b><span>甲校要盖章成绩单，下午去教务处领取。</span></div>
+<div><b>周三</b><span>乙校收一份合并文件，把申请表放在第一页。</span></div>
+<div><b>周五</b><span>丙校线上面试，今晚找同学试一次共享屏幕。</span></div>
+</div></section>
+<section id="rest"><div class="split">
+<div class="lead"><div class="eyebrow">给心情留个位置</div><h2>今天有点难熬？</h2><p>等通知的那几天，连手机振动都让人紧张。挑一句最像你现在的心情，试试里面的小办法。</p></div>
+<div>
+<details open><summary>群里都在晒结果，我还没消息。</summary><p>先把晒结果的群静音一会儿，保留招生办电话、邮件和系统提醒。查清最近一次回复期限，定好下一次查消息的时间。去吃顿饭，回来再做一件自己能决定的小事。</p></details>
+<details><summary>刚才面试答砸了，一直在想那道题。</summary><p>把原题写下来，给自己十分钟补一个现在能说清的答案，再合上本子。找个熟悉的人说一句“今天有点难受，能陪我走一圈吗？”下次练习，就从这道题开始。</p></details>
+<details><summary>只差几个名次，我很怕自己没机会。</summary><p>先找教务老师把分数和候补规则核对清楚。再给自己留半小时，了解一个你也愿意走的选择，比如考研、实习或就业。你可以边等结果，边照顾好接下来的生活。</p></details>
+<details><summary>两个方向都想去，又怕选错。</summary><p>写下最在意的三件事，像导师如何指导、课题是否喜欢、每月生活开销。每项写一条已知事实和一个待确认的问题。把最关键的那个问题发给老师或在读同学，再和信任的人聊聊。</p></details>
+</div></div>
+<p class="note">如果焦虑反复影响睡眠、上课或吃饭，可以找学校心理中心预约咨询，也可以请信任的老师或同学陪你去。延伸阅读：<a target="_blank" rel="noopener" href="https://xljk.hbzy.edu.cn/info/1172/1880.htm">心理老师的期末复习攻略 ↗</a></p>
+</section>
+
+<section id="posts">
+<div class="eyebrow">两篇来自校园的真实经历</div>
+<h2>他们也有过没底的时候。</h2>
+<div class="stories">
+<article class="story"><small>中央民族大学教育学院　·　黄冰冰</small>
+<h3>没参加夏令营，后来怎么准备？</h3>
+<p>黄冰冰写到，准备时间短、预推免不顺的时候，她也很难受。她把教材目录当成复习提纲，在每次面试后整理问题。读她的经历时，可以留意她怎样把一门课重新串起来。</p>
+<a href="https://edu.muc.edu.cn/info/1038/3358.htm" target="_blank" rel="noopener">读《永远不要失去发芽的心情》 ↗</a></article>
+<article class="story"><small>个人博客　·　西郊林野</small>
+<h3>第一次线下面试，手心全是汗</h3>
+<p>从夏令营失利到预推免，作者记得候考室里的冷气、手里的文件夹，也写到自己后来逐渐能把话讲清楚。如果你觉得别人上场都特别从容，可以从这一段读起。</p>
+<a href="https://blog.marshuni.fun/2025/postgraduate/" target="_blank" rel="noopener">读《我的保研回忆录》 ↗</a></article>
+</div><p class="note">以上为公开文章的阅读导引。想借鉴面试准备，可以读经历；想确认今年的申请条件，请回到目标院系官网。</p>
+</section>
+<details id="sources"><summary>校内文件、招生章程和系统入口去哪找？</summary>
+<ul class="refs">
+<li><a href="https://www.moe.gov.cn/srcsite/A15/moe_778/s3261/202609/t20260923_1451734.html" target="_blank" rel="noopener">教育部 · 2027 年硕士研究生招生工作管理规定</a></li>
+<li><a href="https://yz.chsi.com.cn/tm/" target="_blank" rel="noopener">研招网 · 推免服务系统及当年时间表</a></li>
+<li><a href="https://fl.yangtzeu.edu.cn/info/1076/11705.htm" target="_blank" rel="noopener">长江大学外国语学院 · 校内推荐方案示例</a></li>
+<li><a href="https://sfl.pku.edu.cn/tzgg/730222ca50d84d62aff79ea9c93ef542.htm" target="_blank" rel="noopener">北京大学外国语学院 · 接收推免生说明示例</a></li>
+</ul>
+<p>查自己的学校时，可以搜“学校名 + 学院名 + 毕业年份 + 推免工作细则”。查想去的学校时，换成“学院名 + 入学年份 + 接收推免生”。打开附件，核对专业、日期和咨询电话。</p>
+</details>
+</main>
+<footer><span>保研这一路　·　资料查阅于 2026 年 12 月</span><a href="#top">回到开头 ↑</a></footer>
+<script>
+// 年级只切换当前阅读内容，所有文字都写在本页里。
+const tabs = [...document.querySelectorAll('.tabs button')]
+function choose(button) {
+  for (const tab of tabs) {
+    const active = tab === button
+    tab.setAttribute('aria-pressed', String(active))
+    document.getElementById(tab.getAttribute('aria-controls')).hidden = !active
+  }
+}
+tabs.forEach(tab => tab.addEventListener('click', () => choose(tab)))
+choose(tabs[0])
+const stages = [...document.querySelectorAll('#steps details')]
+const toggle = document.getElementById('toggle')
+function allOpen() { return stages.every(stage => stage.open) }
+stages.forEach(stage => stage.addEventListener('toggle', () => {
+  toggle.textContent = allOpen() ? '收起全部流程' : '展开全部流程'
+}))
+toggle.addEventListener('click', () => {
+  const open = !allOpen()
+  stages.forEach(stage => { stage.open = open })
+})
+// 打印时把所有问题展开，打印完恢复之前的阅读位置和展开状态。
+const sections = [...document.querySelectorAll('details')]
+let folded = []
+window.addEventListener('beforeprint', () => {
+  folded = sections.filter(section => !section.open)
+  folded.forEach(section => { section.open = true })
+})
+window.addEventListener('afterprint', () => {
+  folded.forEach(section => { section.open = false })
+  folded = []
+})
+document.getElementById('print').addEventListener('click', () => window.print())
+</script>
+</body>
+</html>
