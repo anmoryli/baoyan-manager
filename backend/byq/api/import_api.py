@@ -3,8 +3,15 @@ from flask import request
 
 from .common import handle_errors, make_blueprint, ok
 from ..services.growth_import import parse_file
+from ..services.growth import owner
 
 bp = make_blueprint("growth_import", "/api/import")
+
+
+@bp.get("/operator")
+@handle_errors
+def operator():
+    return ok(operator=owner())
 
 
 @bp.post("/preview")

@@ -1,0 +1,19 @@
+.gi fieldset {min-width:0; border:0; padding:12px 0; display:grid; gap:12px}
+.gi-table {overflow:auto; max-height:300px; border:1px solid var(--divider); border-radius:10px}
+.gi-table table {border-collapse:collapse; width:100%; text-align:left; font-size:13px}
+.gi-table :is(th,td) {padding:9px 12px; border-bottom:1px solid var(--divider); white-space:pre-wrap; min-width:75px; max-width:420px; overflow-wrap:anywhere}
+.gi-table th {background:var(--surface-2); position:sticky; top:0}
+.gi-table tr.marked,.gi-table tr:hover {background:var(--accent-soft)}
+.gi-map {display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px 16px}
+.gi-map label {display:grid; gap:5px; min-width:0; font-size:13px; color:var(--text-2)}
+.gi [role=alert],.catalog-page [role=alert] {color:var(--err)}
+.catalog-page .catalog-block {padding:20px; background:var(--surface); border:1px solid var(--divider); border-radius:14px; display:grid; gap:16px; margin-bottom:16px; min-width:0; grid-template-columns:minmax(0,1fr)}
+.catalog-page summary {cursor:pointer; font-weight:700; color:var(--accent)}
+.catalog-page details[open] summary {margin-bottom:14px}
+.catalog-page .gi-table {max-height:55vh}
+.catalog-page .gi-table input.input {width:155px}
+.catalog-page .gi-table td:first-child {min-width:115px}
+.catalog-page .gi-table td:nth-child(2) {min-width:200px}
+.catalog-page .gi-table td:nth-child(2) input {width:230px}
+.catalog-page .gi-table small {display:block; color:var(--warn)}
+.catalog-page .gi-table .btn {white-space:nowrap}
