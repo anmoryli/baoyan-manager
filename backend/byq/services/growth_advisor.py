@@ -48,4 +48,3 @@ def ask(data):
     if not isinstance(response.content, str) or not response.content.strip():
         raise RuntimeError("模型没有返回文字，请缩短问题后重试")
     return response.content
-

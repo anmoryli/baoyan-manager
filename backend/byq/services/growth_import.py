@@ -1,4 +1,4 @@
-﻿"""文件解析工具。保留工作表、页码和空行，方便学生回查原件。"""
+"""文件解析工具。保留工作表、页码和空行，方便学生回查原件。"""
 import csv
 import io
 import re
@@ -96,4 +96,3 @@ def parse_file(name: str, raw: bytes, text_mode=False):
     if not sheets:
         raise ValueError("未识别到内容，请检查原件清晰度或手动录入")
     return sheets
-

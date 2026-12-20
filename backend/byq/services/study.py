@@ -203,4 +203,3 @@ def calculate(payload):
         terms.append(dict(name=term, gpa=show(part["gpa"]), avg=show(part["avg"])))
     return dict(base={k: show(v) if isinstance(v, D) else v for k, v in base.items()},
                 history=history, terms=terms, goal=goal, scenarios=scenarios)
-

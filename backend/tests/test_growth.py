@@ -62,3 +62,20 @@ def test_undo_preserves_followup_changes(client, clean_db):
         assert list_records("advice")[0]["data"]["accepted"] == [1]
         assert [r["title"] for r in list_records("goal")] == ["已经修改"]
 
+
+def test_restore_growth_and_original(client, clean_db, tmp_path):
+    from byq import config
+    from byq.services import backup
+
+    row = {"kind": "policy", "title": "数学系推免细则", "data": {"clause": "示例条款", "year": "2027"}}
+    original = config.MATERIALS_DIR / "政策.txt"
+    original.write_text("示例条款", encoding="utf8")
+    saved = client.post("/api/growth", json={"items": [row]}).get_json()["items"]
+    archive = tmp_path / "成长记录.zip"
+    backup.create_backup(archive)
+    client.post("/api/growth", json={"items": [dict(saved[0], title="新版")]})
+    original.write_text("修订", encoding="utf8")
+    result = backup.restore(archive)
+    assert result["pre_restore_backup"]
+    assert client.get("/api/growth").get_json()["items"] == saved
+    assert original.read_text(encoding="utf8") == "示例条款"

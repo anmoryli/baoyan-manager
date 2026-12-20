@@ -93,4 +93,3 @@ def undo_advice(report, goal_id, step):
         conn.execute("DELETE FROM growth_records WHERE id=? AND owner=?", (goal_id, user))
         conn.execute("UPDATE growth_records SET data=?,revision=revision+1,updated_at=? WHERE id=? AND owner=?",
                      (db.jdumps(data), db.now_iso(), report["id"], user))
-

@@ -44,4 +44,3 @@ def save():
 def remove(key):
     growth.remove(key, body().get("revision"))
     return ok()
-
