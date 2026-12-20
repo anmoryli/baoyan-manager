@@ -20,8 +20,8 @@ export function sourceLink(row:GrowthRecord) {
   if (row.kind==='goal'||row.kind==='semester') return '/growth?tab=plan&id='+row.id
   if (row.kind==='catalog') return '/catalog'
   if (row.kind==='event') return '/schedule?event='+Math.abs(row.id)
-  if (['project','projectEntry','achievement','resume'].includes(row.kind)) return '/projects?id='+(row.data.projectId||row.id)
-  return '/study?tab='+row.kind
+  if (['project','projectEntry','achievement','resume'].includes(row.kind)) return '/projects?id='+(row.data.sourceId||row.id)
+  return '/study?tab='+row.kind+'&id='+row.id
 }
 
 export function agenda(rows:GrowthRecord[]) {
@@ -61,4 +61,3 @@ export function requireCurrentPolicies(rows:GrowthRecord[]) {
       throw Error('同一届有不同的「'+d.topic+'」条款，请在本校政策中填写采用依据，再重新引用。')
   }
 }
-

@@ -39,6 +39,7 @@ export default function GrowthCoach({rows,term,reload}:Props){
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [choice,choose]=useState<number>()
+  const [targets,setTargets]=useState<Record<string,number>>({})
   const reports=rows.filter(r=>r.kind==='advice')
   const report=reports.find(r=>r.id===choice)||reports[0]
   const sources=rows.filter(r=>selected.includes(r.id))
@@ -67,7 +68,8 @@ export default function GrowthCoach({rows,term,reload}:Props){
         const [,title,date]=s.trim().split('|')
         return {title:title.trim(),due:/^\d{4}-\d{2}-\d{2}$/.test(date)?date:''}
       })
-      const result=await saveGrowth('advice',question.trim().slice(0,80),{...preview,answer,tasks,term,sources:selected,accepted:[]})
+      const goals=sources.filter(r=>r.kind==='goal'&&!r.data.done).map(r=>({id:r.id,title:r.title,revision:r.revision,due:r.data.due||''}))
+      const result=await saveGrowth('advice',question.trim().slice(0,80),{...preview,answer,tasks,term,sources:selected,goals,accepted:[]})
       choose(result.id);setPreview(undefined);await reload()
     })
   }
@@ -76,6 +78,24 @@ export default function GrowthCoach({rows,term,reload}:Props){
     run(async()=>{
       const task=report.data.tasks[i]
       const accepted=(report.data.accepted as number[]).filter(n=>n!==i)
+      const changes={...report.data.changes}
+      const target=undo?changes[i]:report.data.goals?.find((g:any)=>g.id===targets[report.id+'-'+i])
+      // 只有提问时选中的未完成目标允许改期，并且必须仍是预览时的版本。
+      if(target){
+        const current=rows.find(r=>r.kind==='goal'&&r.id===target.id)
+        if(!current||current.revision!==target.revision || current.data.done)
+          throw Error('目标有变动。建议中的日期为 '+task.due+'，当前日期为 '+(current?.data.due||'未设置')+'，请重新核对。')
+        if(undo)delete changes[i]
+        else {
+          accepted.push(i)
+          changes[i]={...target,revision:current.revision+1}
+        }
+        await batchGrowth([{...report,data:{...report.data,accepted,changes}},
+          {...current,data:{...current.data,due:undo?target.due:task.due}}])
+        setTargets({...targets,[report.id+'-'+i]:0})
+        await reload()
+        return
+      }
       const goal=rows.find(r=>r.kind==='goal' && r.data.advice===report.id && r.data.step===i)
       if(undo && (!goal||goal.revision!==1))throw Error('目标有后续变动，请到学期计划核对后手动调整。')
       if(!undo)accepted.push(i)
@@ -111,8 +131,19 @@ export default function GrowthCoach({rows,term,reload}:Props){
       <details><summary>回看发送内容</summary><p className="pl-text">{report.data.text}</p>
         {rows.filter(r=>report.data.sources.includes(r.id)).map(r=><p key={r.id}><Link to={sourceLink(r)}>[资料{r.id}] {r.title}</Link></p>)}</details>
       <div className="pl-text">{report.data.answer}</div>
-      {report.data.tasks.map((t:any,i:number)=><div className="pl-row" key={i}>{t.title} {t.due}
-        <button className="btn sm" disabled={busy} onClick={()=>apply(i,report.data.accepted.includes(i))}>{report.data.accepted.includes(i)?'撤销采纳':'加入 '+report.data.term}</button></div>)}
+      {report.data.tasks.map((t:any,i:number)=>{
+        const key=report.id+'-'+i
+        const accepted=report.data.accepted.includes(i)
+        return <div className="pl-row" key={key}>{t.title} {t.due}
+          {!accepted&&t.due&&report.data.goals?.length>0&&<select className="select" aria-label="采纳方式" value={targets[key]||0}
+            onChange={e=>setTargets({...targets,[key]:Number(e.target.value)})}>
+            <option value={0}>新增目标</option>
+            {report.data.goals.map((g:any)=><option key={g.id} value={g.id}>{g.title} · {g.due||'未排期'} → {t.due}</option>)}
+          </select>}
+          {report.data.changes?.[i]&&<small>{report.data.changes[i].title} · 原日期 {report.data.changes[i].due||'未排期'}</small>}
+          <button className="btn sm" disabled={busy} onClick={()=>apply(i,accepted)}>{accepted?'撤销采纳':targets[key]?'确认改期':'加入 '+report.data.term}</button>
+        </div>
+      })}
     </>}
   </section></div>
 }
