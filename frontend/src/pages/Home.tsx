@@ -1,3 +1,4 @@
+import GrowthSummary from '../components/GrowthSummary'
 import { ResizeHandle } from '../components/ResizeHandle'
 import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -173,6 +174,7 @@ export default function Home() {
         </div>
       </div>
 
+      <GrowthSummary />
       <div className="metrics">
         <button onClick={() => document.getElementById('tasks')?.scrollIntoView()}>
           <span className="completion" style={{ background: 'conic-gradient(#ffd096 ' + percent + '%, #ffffff33 0)' }} aria-hidden="true" />

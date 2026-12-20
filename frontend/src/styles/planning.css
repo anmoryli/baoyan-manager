@@ -1,0 +1,45 @@
+/* 成长页沿用学生端的蓝色与宋体标题，按学期组织任务。 */
+.pl { max-width:1180px; margin:auto }
+.pl :is(h2,h3) { margin:12px 0 }
+.pl .card { margin:12px 0 }
+.pl-row,.pl-tabs,.pl-goal,.pl-lines a { display:flex; align-items:center; gap:12px; flex-wrap:wrap }
+.pl-row { margin:10px 0 }
+.pl-row > :first-child { margin-right:auto; min-width:0; overflow-wrap:anywhere }
+.pl-row > .input { flex:1; min-width:180px }
+.pl-tabs { border-bottom:1px solid var(--border); margin-bottom:18px; gap:6px 18px }
+.pl-tabs button { display:flex; align-items:center; gap:5px; cursor:pointer; font-weight:600; color:var(--text-2); background:none; border:0; border-bottom:3px solid transparent; padding:10px 2px }
+.pl-tabs button[aria-pressed=true],.pl-tabs button:hover { color:var(--accent); border-color:currentColor }
+.pl-term { display:grid; grid-template-columns:2fr 1fr; gap:1rem; padding:22px 28px; background:#234078; color:#fff; border-radius:14px; margin-bottom:22px }
+.pl-term select { font-weight:bold; background:transparent; color:white; padding:4px; border:none; font-size:17px }
+.pl-term select option { color:var(--text) }
+.pl-term .btn { color:var(--accent) }
+.pl-term > div+div { border-left:1px solid #ffffff52; padding:12px 0 0 24px }
+.pl-term h2 { font:400 26px var(--display); margin:10px 0 }
+.pl-term progress { width:90%; accent-color:#ffcf7b; height:9px }
+.pl-term p,.pl-term span { font-size:13px; color:#e7eeff }
+.pl-text { white-space:pre-wrap; overflow-wrap:anywhere; max-height:360px; overflow:auto; margin:12px 0 }
+.pl-goal,.pl-lines a { padding:12px 0; border-bottom:1px solid var(--divider); color:var(--text) }
+.pl-lines a:hover { color:var(--accent) }
+.pl-lines a:last-child { border:0 }
+.pl-goal > div,.pl-lines a > span { flex:1; min-width:140px; overflow-wrap:anywhere }
+.pl-goal p,.pl-lines small { color:var(--text-3); margin:0; font-size:13px }
+.pl-lines time { font-variant-numeric:tabular-nums; width:94px; font-weight:600 }
+.pl-late,.pl [role=alert] { color:var(--err) }
+.pl-form,.pl-coach { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px }
+.pl-form label,.pl-coach section { min-width:0 }
+.pl-form :is(input:not([type=checkbox]),textarea,select),.pl-coach :is(select,textarea) { display:block; width:100%; margin-top:5px }
+.pl-wide { grid-column:1/-1 }
+.pl-summary,.pl-coach section { background:var(--surface); border:1px solid var(--border); padding:12px 18px; border-radius:12px; margin-bottom:16px }
+.pl-summary .pl-row { margin:2px 0 }
+.pl-summary a { font-size:13px }
+.pl-summary .pl-lines { margin-top:6px }
+.pl-summary .pl-lines a { padding:6px 0 }
+.pl-coach :is(button,details,select) { margin:10px 4px 10px 0 }
+.pl-options { max-height:220px; overflow:auto; margin:12px 0; border-bottom:1px solid var(--border) }
+.pl-options label { display:block; padding:6px; overflow-wrap:anywhere; cursor:pointer }
+.pl-options label:hover { background:var(--accent-soft) }
+@container (max-width:760px) {
+  .pl-coach,.pl-form,.pl-term { grid-template-columns:1fr }
+  .pl-term > div+div { border:0; padding:0 }
+  .pl-term { padding:16px }
+}

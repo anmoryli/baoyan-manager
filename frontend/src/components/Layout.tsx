@@ -6,8 +6,14 @@ import { useApp } from '../state'
 import { RightPanel } from './PdfViewer'
 import { cx } from '../lib/format'
 
+import { GraduationCap, Trophy, NotebookPen, BriefcaseBusiness } from 'lucide-react'
+
 const NAV = [
   { to: '/', label: '首页', icon: Home, end: true },
+  { to: '/growth', label: '成长计划', icon: NotebookPen },
+  { to: '/study', label: '学业与推免', icon: GraduationCap },
+  { to: '/catalog', label: '竞赛清单', icon: Trophy },
+  { to: '/projects', label: '项目与经历', icon: BriefcaseBusiness },
   { to: '/notices', label: '保研通知', icon: Bell },
   { to: '/materials', label: '材料库', icon: FolderOpen },
   { to: '/applications', label: '多校申请', icon: Layers },

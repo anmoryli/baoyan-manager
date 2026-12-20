@@ -1,3 +1,4 @@
+import GrowthSummary from '../components/GrowthSummary'
 import { ResizeHandle } from '../components/ResizeHandle'
 import { usePages } from '../components/Paging'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -473,6 +474,7 @@ export default function Schedule() {
         </div>
       </div>
 
+      <GrowthSummary schedule />
       {applicationParam && (
         <div className="card" style={{ marginBottom: 18 }}>
           <div className="card-title">

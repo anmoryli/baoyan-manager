@@ -1,0 +1,115 @@
+import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { Sparkles } from 'lucide-react'
+import { api } from '../lib/api'
+import { batchGrowth, GrowthRecord, saveGrowth } from '../lib/growth'
+import { labels, sourceLink, studyInput, today } from '../lib/planning'
+
+const prompts=[
+  '根据本周安排和时间预算，指出冲突，给出按优先级排序的任务。',
+  '逐条对比政策原文，提取适用届别、资格条件、例外和计分规则。',
+  '结合专业与年级推荐匹配的竞赛，列出报名依据、分工和备赛计划。',
+  '根据测算结果解释绩点波动、重修和选课影响，找出资格缺口。',
+  '依据实验和文献记录起草科研周报，整理返修意见和下一步。',
+  '按日志整理实践报告、实习总结与简历段落，逐段标出资料编号。',
+  '根据申请截止时间和个人经历，制定材料补齐和面试准备计划。'
+]
+// 从允许预览的字段中摘取片段，名单、联系方式、证明和研究附件不随记录发送。
+function snippet(r:GrowthRecord) {
+  const d=r.data
+  const keys=['term','area','budget','hours','due','current','target','note','type','state','year','topic','clause','source',
+    'category','score','credit','gpa','place','total','scope','track','group','level','requirement','notice','deadline','value','policy','weight','mapping']
+  const fields=keys.filter(k=>d[k]!==undefined && typeof d[k]!=='object').map(k=>k+'='+d[k])
+  for(const k of ['研究问题','方法','结果','本周进展','下一步','审稿意见','服务内容','调研资料','工作内容','贡献','奖项','级别']){
+    if(d.fields?.[k])fields.push(k+'='+d.fields[k])
+  }
+  return ['[资料'+r.id+'] '+r.title,...fields].join(' · ')
+}
+type Props={rows:GrowthRecord[],term:string,reload:()=>Promise<GrowthRecord[]>}
+export default function GrowthCoach({rows,term,reload}:Props){
+  const [params]=useSearchParams()
+  const [keyword,search]=useState('')
+  const [selected,select]=useState<number[]>(params.get('select')?[Number(params.get('select'))]:[])
+  const [question,ask]=useState(prompts[0])
+  const [metrics,setMetrics]=useState(false)
+  const [preview,setPreview]=useState<{text:string,destination:string,model:string}>()
+  const [error,setError]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [choice,choose]=useState<number>()
+  const reports=rows.filter(r=>r.kind==='advice')
+  const report=reports.find(r=>r.id===choice)||reports[0]
+  const sources=rows.filter(r=>selected.includes(r.id))
+  useEffect(()=>{setPreview(undefined)},[selected,question,metrics])
+  async function run(work:()=>Promise<void>){
+    if(busy)return
+    setBusy(true);setError('')
+    try{await work()}catch(e:any){setError(e.message)}finally{setBusy(false)}
+  }
+  function prepare(){
+    run(async()=>{
+      const lines=[question,'日期 '+today(),...sources.map(snippet)]
+      if(metrics){
+        const r=await api('/api/study/calculate',{body:studyInput(rows)})
+        lines.push('[测算] '+JSON.stringify({学期:r.terms,目标:r.goal,方案:r.scenarios}))
+      }
+      const {destination,model}=await api('/api/growth/advisor')
+      setPreview({destination,model,text:lines.join('\n')})
+    })
+  }
+  function send(){
+    if(!preview)return
+    run(async()=>{
+      const {answer}=await api('/api/growth/advisor',{body:{...preview,consent:true}})
+      const tasks=answer.split('\n').filter((s:string)=>/^任务\|[^|]+\|/.test(s.trim())).map((s:string)=>{
+        const [,title,date]=s.trim().split('|')
+        return {title:title.trim(),due:/^\d{4}-\d{2}-\d{2}$/.test(date)?date:''}
+      })
+      const result=await saveGrowth('advice',question.trim().slice(0,80),{...preview,answer,tasks,term,sources:selected,accepted:[]})
+      choose(result.id);setPreview(undefined);await reload()
+    })
+  }
+  // 建议与新建目标同时落库。用同一份修订号挡住重复点击或旧页面提交。
+  function apply(i:number,undo:boolean){
+    run(async()=>{
+      const task=report.data.tasks[i]
+      const accepted=(report.data.accepted as number[]).filter(n=>n!==i)
+      const goal=rows.find(r=>r.kind==='goal' && r.data.advice===report.id && r.data.step===i)
+      if(undo && (!goal||goal.revision!==1))throw Error('目标有后续变动，请到学期计划核对后手动调整。')
+      if(!undo)accepted.push(i)
+      const updated={...report,data:{...report.data,accepted}}
+      if(undo){
+        await api('/api/growth/undo',{body:{report:updated,goalId:goal!.id,step:i}})
+      }else{
+        await batchGrowth([updated,{kind:'goal',title:task.title,data:{area:'其他',term:report.data.term,advice:report.id,step:i,due:task.due}}])
+      }
+      await reload()
+    })
+  }
+  return <div className="pl-coach"><section>
+    <h2>选择本次使用的资料</h2>
+    <p>先选择记录，再检查发送原文。预览时只查询模型配置，确认后才发送文字。</p>
+    <input className="input" placeholder="按记录类型或名称筛选" value={keyword} onChange={e=>search(e.target.value)}/>
+    <div className="pl-options">{rows.filter(r=>labels[r.kind] && (selected.includes(r.id)||(labels[r.kind]+r.title).includes(keyword)))
+      .sort((a,b)=>Number(selected.includes(b.id))-Number(selected.includes(a.id))).slice(0,100).map(r=>
+      <label key={r.id}><input type="checkbox" checked={selected.includes(r.id)} onChange={e=>select(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/>{labels[r.kind]} · {r.title}</label>)}</div>
+    <label><input type="checkbox" checked={metrics} onChange={e=>setMetrics(e.target.checked)}/> 附上绩点、目标与资格测算明细</label>
+    <select className="select" aria-label="常用问题" value={prompts.includes(question)?question:''} onChange={e=>ask(e.target.value)}>
+      <option value="">自定义问题</option>{prompts.map(p=><option key={p}>{p}</option>)}</select>
+    <textarea className="textarea" rows={3} aria-label="问题" value={question} onChange={e=>ask(e.target.value)}/>
+    <button className="btn primary" disabled={busy||!question.trim()} onClick={prepare}><Sparkles size={15}/>预览发送内容 · {sources.length} 条</button>
+    {preview&&<div className="card"><p>{preview.model} · {preview.destination}</p>
+      <textarea aria-label="即将发送的文字" className="textarea" rows={9} maxLength={24000} value={preview.text} onChange={e=>setPreview({...preview,text:e.target.value})}/>
+      <button className="btn primary" disabled={busy} onClick={send}>同意并发送本次文字</button>
+      <button className="btn" disabled={busy} onClick={()=>setPreview(undefined)}>取消</button></div>}
+    {error&&<p role="alert">{error}</p>}
+  </section><section><h2>建议与来源</h2>
+    {!report?<p>回答会保存在本机。你可以逐项采纳任务，或撤销未修改的任务。</p>:<>
+      <select className="select" aria-label="历史回答" value={report.id} onChange={e=>choose(+e.target.value)}>{reports.map(r=><option key={r.id} value={r.id}>{r.title} · {r.updated_at}</option>)}</select>
+      <details><summary>回看发送内容</summary><p className="pl-text">{report.data.text}</p>
+        {rows.filter(r=>report.data.sources.includes(r.id)).map(r=><p key={r.id}><Link to={sourceLink(r)}>[资料{r.id}] {r.title}</Link></p>)}</details>
+      <div className="pl-text">{report.data.answer}</div>
+      {report.data.tasks.map((t:any,i:number)=><div className="pl-row" key={i}>{t.title} {t.due}
+        <button className="btn sm" disabled={busy} onClick={()=>apply(i,report.data.accepted.includes(i))}>{report.data.accepted.includes(i)?'撤销采纳':'加入 '+report.data.term}</button></div>)}
+    </>}
+  </section></div>
+}

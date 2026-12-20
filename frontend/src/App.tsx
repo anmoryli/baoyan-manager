@@ -7,6 +7,10 @@ import { ErrorBoundary, Loading, ToastProvider } from './components/ui'
 import { Layout } from './components/Layout'
 import Onboarding from './pages/Onboarding'
 import Home from './pages/Home'
+import Growth from './pages/Growth'
+import Study from './pages/Study'
+import Projects from './pages/Projects'
+import Catalog from './pages/Catalog'
 import Profile from './pages/Profile'
 import Notices from './pages/Notices'
 import Materials from './pages/Materials'
@@ -39,6 +43,10 @@ function Shell() {
         ) : (
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/growth" element={<Growth />} />
+            <Route path="/study" element={<Study />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/catalog" element={<Catalog />} />
             <Route path="/profile" element={<Profile />} />
             <Route path="/notices" element={<Notices />} />
             <Route path="/materials" element={<Materials />} />
