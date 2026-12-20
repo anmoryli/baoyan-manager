@@ -15,6 +15,8 @@ function origin(row:Row) {
 export default function Catalog() {
   const [records,setRecords]=useState<GrowthRecord[]>([])
   const [projects,setProjects]=useState<GrowthRecord[]>([])
+  const [history,setHistory]=useState<GrowthRecord[]>([])
+  const [restoreId,setRestoreId]=useState(0)
   const [draft,setDraft]=useState<GrowthRecord>()
   const [meta,setMeta]=useState<Row>(blank)
   const [rows,setRows]=useState<Row[]>([])
@@ -34,6 +36,9 @@ export default function Catalog() {
   const chosen=matches.filter(m=>['新增','更新'].includes(m.status)&&!skip.includes(m.index))
   const affected=(id?:number)=>projects.filter(p=>id && p.data.catalogId===id).map(p=>p.title).join('、')
   const found=records.find(r=>r.id===selected)
+  const restore=history.find(h=>h.id===restoreId)
+  const targetIds=new Set<number>(restore?.data.ids)
+  const switches=restore?records.filter(r=>r.data.issuer===restore.data.issuer&&r.data.audience===restore.data.audience&&r.data.active!==targetIds.has(r.id)):[]
   const visible=records.filter(r=>(edition?version(r.data)===edition:r.data.active) &&
     Object.entries(filter).every(([k,v])=>String(k==='search'?Object.values(r.data).join(' '):r.data[k]||'').toLowerCase().includes(v.toLowerCase())))
   async function run(fn:()=>Promise<void>) {
@@ -41,7 +46,8 @@ export default function Catalog() {
     try {await fn()} catch(e:any){setError(e.message)} finally {setBusy(false)}
   }
   async function reload(){
-    const [catalog,items,drafts]=await Promise.all([listGrowth('catalog'),listGrowth('project'),listGrowth('catalog_draft')])
+    const [catalog,items,drafts,snapshots]=await Promise.all([listGrowth('catalog'),listGrowth('project'),listGrowth('catalog_draft'),listGrowth('catalog_history')])
+    setHistory(snapshots)
     setRecords(catalog);setProjects(items);setDraft(drafts[0])
   }
   useEffect(()=>{void run(reload)},[])
@@ -53,6 +59,18 @@ export default function Catalog() {
     setDraft(saved)
   }
   const update=(index:number,patch:Row)=>setRows(rows.map((r,i)=>i===index?{...r,...patch}:r))
+  // 只存当前生效的记录号，恢复时同一学院后来新增的项目也会一起切换。
+  function snapshot({issuer,audience}:Row) {
+    const active=records.filter(r=>r.data.active&&r.data.issuer===issuer&&r.data.audience===audience)
+    const label=[...new Set(active.map(r=>version(r.data)))].join('、')
+    return {kind:'catalog_history',title:label||issuer+' · '+audience+' · 空目录',data:{issuer,audience,ids:active.map(r=>r.id)}}
+  }
+  async function switchEdition(){
+    if(!restore||!switches.length) return
+    await batchGrowth([snapshot(restore.data),...switches.map(r=>change(r,targetIds.has(r.id)))])
+    setRestoreId(0);setEdition('');setSelected(undefined)
+    await reload();setMsg('已恢复整批目录，原有报名记录和获奖依据保持不变')
+  }
   // 一次事务完成旧记录停用、新版入库和剩余问题行暂存。
   async function publish(){
     if(!Object.keys(metadata).every(k=>meta[k]?.trim())) throw Error('请补全目录的发布单位、适用范围、年度和修订批次')
@@ -65,6 +83,8 @@ export default function Catalog() {
       items.push({kind:'catalog',title:row.name,data:{...row,...meta,alias:[...new Set(alias.flatMap(s=>s.split('、')))].join('、'),active:true,operator,stamp,favorite:old?.data.favorite||false}})
     }
     if(!items.length) throw Error('请勾选需要写入的项目')
+    const before=snapshot(meta)
+    if(before.data.ids.length) items.push(before)
     const remaining=matches.filter(m=>m.problem||skip.includes(m.index)).map(m=>m.row)
     items.push({kind:'catalog_draft',title:'竞赛目录校对',id:draft?.id,revision:draft?.revision,data:{meta,rows:remaining}})
     await batchGrowth(items)
@@ -74,7 +94,7 @@ export default function Catalog() {
   }
   async function activate(target:GrowthRecord){
     const current=records.filter(r=>r.data.active&&r.data.issuer===target.data.issuer&&r.data.audience===target.data.audience&&identity(r.data)===identity(target.data))
-    await batchGrowth([...current.map(r=>change(r,false)),change(target,true)])
+    await batchGrowth([snapshot(target.data),...current.map(r=>change(r,false)),change(target,true)])
     await reload();setEdition('');setMsg('已切回该条历史记录')
   }
   return <div className="main-inner catalog-page">
@@ -119,6 +139,15 @@ export default function Catalog() {
       </>}
     </div>
     <div className="catalog-block">
+      {history.length>0&&<details><summary>切回历史目录</summary>
+        <div className="row wrap"><select className="select" aria-label="历史目录" value={restoreId} onChange={e=>setRestoreId(+e.target.value)}>
+          <option value={0}>选择历史时间与适用范围</option>
+          {history.map(h=><option key={h.id} value={h.id}>{h.updated_at} · {h.title} · {h.data.ids.length} 项</option>)}
+        </select>
+        <button className="btn" disabled={busy||!switches.length||rows.length>0} onClick={()=>run(switchEdition)}>确认切换 {switches.length} 项</button></div>
+        {rows.length>0&&<p>请先保存并关闭校对。</p>}
+        {switches.length>0&&<div className="gi-table"><table><tbody>{switches.map(r=><tr key={r.id}><td>{r.data.active?'停用':'启用'}</td><td>{r.title} · {r.data.track} {r.data.group}</td><td>{version(r.data)}</td><td>关联参赛 {affected(r.id)||'无'}</td></tr>)}</tbody></table></div>}
+      </details>}
       <div className="row wrap"><select className="select" aria-label="查看目录" value={edition} onChange={e=>setEdition(e.target.value)}>
         <option value="">当前启用的目录</option>{[...new Set(records.map(r=>version(r.data)))].map(v=><option key={v}>{v}</option>)}</select>
         <span className="dim">匹配 {visible.length} 项</span>
