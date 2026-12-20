@@ -43,3 +43,24 @@ class StudyTests(unittest.TestCase):
         self.p["course"][0]["score"] = 65
         with self.assertRaisesRegex(ValueError, "换算区间"):
             calculate(self.p)
+
+    def test_cross_term_repeat(self):
+        self.p["course"][1]["term"] = "2025秋"
+        self.p["course"].append(dict(code="e", term="2026春", credit=2, score=92, attempt=2))
+        self.p["rule"]["repeat"] = "最新"
+        out = calculate(self.p)
+        self.assertEqual(out["base"]["credits"], 5)
+        self.assertEqual(out["base"]["earned"], 6)
+        self.assertEqual(out["base"]["gpa"], 4)
+        self.assertEqual([term["gpa"] for term in out["terms"] if term["name"]], [3, 4])
+        self.p["rule"]["repeat"] = "全部"
+        self.assertEqual(calculate(self.p)["base"]["credits"], 7)
+        self.assertEqual(calculate(self.p)["base"]["earned"], 6)
+
+    def test_normalized_score_and_tied_rank(self):
+        self.p["rule"].update(basis="绩点折百分制", bonusWeight=50)
+        self.p["claim"] = [dict(state="核准", value=5)]
+        self.p["rank"] = [dict(scope="专业", place=10, total=100, tie="待核对")]
+        metrics = calculate(self.p)["scenarios"][0]["metrics"]
+        self.assertEqual(metrics["综合分"], 83.5)
+        self.assertIsNone(metrics["排名比例"])

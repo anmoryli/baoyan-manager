@@ -1,5 +1,5 @@
 """学业和推免试算。所有输入来自本次方案，分数用十进制计算。"""
-from decimal import Decimal as D, InvalidOperation, ROUND_HALF_UP
+from decimal import Decimal as D, InvalidOperation, ROUND_HALF_UP, ROUND_DOWN
 
 
 def num(value, label, limit=1000000):
@@ -56,7 +56,10 @@ def grades(rows, rule):
                 if point is None or point > scale:
                     raise ValueError(f"{name} {raw} 分缺有效换算区间，请补录绩点或修改换算表")
         key = row.get("code") or ("独立课程", i)
-        groups.setdefault(key, []).append((num(row.get("attempt") or 1, "修读次数"), score, point, credit, line))
+        attempt = num(row.get("attempt") or 1, "修读次数")
+        if not attempt or attempt % 1:
+            raise ValueError(f"{name}修读次数请填正整数")
+        groups.setdefault(key, []).append((attempt, score, point, credit, line))
 
     earned = credits = weighted = quality = D(0)
     for group in groups.values():
@@ -153,7 +156,7 @@ def calculate(payload):
         place = num(r.get("place"), "名次", count)
         if not place or place % 1 or count % 1:
             raise ValueError("名次和人数请填正整数")
-        ratio = place * 100 / count
+        ratio = None if r.get("tie") == "待核对" else place * 100 / count
         history.append({**r, "percent": show(ratio)})
         if r.get("scope") == rule.get("scope", "专业"):
             rank = ratio
@@ -168,12 +171,22 @@ def calculate(payload):
         result = grades(rows + payload.get("candidate", []), rule) if extra == "假设" else base
         points, notes = bonus([c for c in claims if not rule.get("batch") or c.get("batch") == rule["batch"]], rule, states)
         avg = result["avg"]
+        if rule.get("basis") == "绩点折百分制" and result["gpa"] is not None:
+            avg = result["gpa"] * 100 / num(rule.get("scale", 4), "满绩点")
+        # 校方可能要求先把学业分保留两位，或在总分环节直接截尾。
+        if rule.get("rounding") == "先舍入学业分" and avg is not None:
+            avg = avg.quantize(D(".01"), rounding=ROUND_HALF_UP)
         weight = num(rule.get("weight", 90), "学业权重", 100)
-        total = avg * weight / 100 + points if avg is not None else None
+        contribution = points * num(rule.get("bonusWeight", 100), "加分权重", 100) / 100
+        total = avg * weight / 100 + contribution if avg is not None else None
+        if total is not None:
+            rounding = ROUND_DOWN if rule.get("rounding") == "总分截尾" else ROUND_HALF_UP
+            total = total.quantize(D(".01"), rounding=rounding)
         metrics = {"加分": points, "综合分": total, "绩点": result["gpa"], "均分": avg, "排名比例": rank, "学分": result["earned"]}
         check = qualification(payload.get("threshold", []), metrics)
         gap = max(D(0), num(rule.get("graduate") or 0, "毕业学分") - result["earned"])
         scenarios.append(dict(label=label, notes=notes, gap=show(gap), check=check,
+                              academic=show(avg), contribution=show(contribution), load=show(result["credits"]),
                               metrics={k: show(v) for k, v in metrics.items()}))
     remaining = num(rule.get("remaining") or 0, "剩余学分")
     target = num(rule.get("target") or 0, "目标绩点")
