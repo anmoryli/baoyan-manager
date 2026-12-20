@@ -7,6 +7,7 @@ import { listGrowth, batchGrowth, saveGrowth, type GrowthRecord as Row } from '.
 import type { Material } from '../lib/types'
 import { deadlines, examChoice, workTime, type Fields } from '../lib/projects'
 import { categories, forms, inputType } from '../lib/projectForms'
+import { currentTerm } from '../lib/planning'
 import '../styles/projects.css'
 
 type Draft = { type: string, row?: Row, parent?: Row, source?: Row, catalog?: Row }
@@ -23,9 +24,10 @@ function Editor({draft,rows,materials,close,saved}:{draft:Draft,rows:Row[],mater
   const [title,setTitle]=useState(row?.title || catalog?.data.name || (source ? source.title+' · 新一轮' : ''))
   const [state,setState]=useState(row?.data.state || split(states)[0])
   const [fields,setFields]=useState<Fields>(()=>row?.data.fields || (catalog?{赛道:catalog.data.track,组别:catalog.data.group,届别:catalog.data.year}:source?{作者顺序:base.fields.作者顺序,分工:base.fields.分工}:{}))
-  const [term,setTerm]=useState(base.term||parent?.data.term||'')
+  const [term,setTerm]=useState(base.term||parent?.data.term||currentTerm())
   const [refs,setRefs]=useState<number[]>(row?.data.refs || (source?[source.id]:[]))
   const [files,setFiles]=useState<string[]>(row?.data.files || [])
+  const [finished,setFinished]=useState<string[]>(row?.data.finished || [])
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const count = (fields.队员及角色||'').split(/[\n、,，]/).filter(x=>x.trim()).length
@@ -61,7 +63,8 @@ function Editor({draft,rows,materials,close,saved}:{draft:Draft,rows:Row[],mater
       if(type==='论文' && state==='返修' && !fields.截止日期) throw Error('请输入返修截止日期')
       if(fields.奖项 && !fields.证书编号 && !fields.申报截止 && !closed.includes(state)) reminders.push({title:'补齐证书',due:today()})
       const data={
-        type,state,term,fields,refs,files,projectId:parent?.id,deadlines:reminders,
+        type,state,term,fields,refs,files,projectId:parent?.id,finished,
+        deadlines:closed.includes(parent?.data.state)?[]:reminders.filter(a=>!finished.includes(a.title+a.due)),
         catalogId:catalog?.id||row?.data.catalogId, catalog:catalog?.data||row?.data.catalog,
         history:row?[...history,{title:row.title,state:base.state,fields:base.fields,files:base.files,at:row.updated_at}]:[]
       }
@@ -96,6 +99,13 @@ function Editor({draft,rows,materials,close,saved}:{draft:Draft,rows:Row[],mater
         {rows.filter(r=>r.id!==row?.id && ['project','projectEntry'].includes(r.kind)).map(r=><option key={r.id} value={r.id}>{r.data.type} · {r.title}</option>)}
       </select></label>
     </div>
+    {row && <fieldset className="pj-notices"><legend>勾选已完成的日程，改期后会重新提醒</legend>
+      {[...new Set<string>([...finished,...row.data.deadlines.map((a:{title:string,due:string})=>a.title+a.due)])].map(item=><label key={item}>
+        <input type="checkbox" checked={finished.includes(item)} onChange={e=>setFinished(e.target.checked?[...finished,item]:finished.filter(x=>x!==item))}/>
+        {item.slice(0,-10)} · {item.slice(-10)}
+      </label>)}
+      {!finished.length&&!row.data.deadlines.length && '暂无提醒'}
+    </fieldset>}
     {history.length>0 && <details><summary>历史版本（{history.length}）</summary>{history.map((h:any,i:number)=><p key={i}>{h.at} · {h.title} · {h.state}　{Object.entries(h.fields).filter(([,v])=>v).map(([k,v])=>k+' '+v).join(' / ')} <Files files={h.files} materials={materials}/></p>)}</details>}
   </Modal>
 }
@@ -212,6 +222,7 @@ export default function Projects() {
       const target=all.find(r=>r.id===Number(params.get('id')))
       const project=target?.kind==='project'?target:all.find(r=>r.id===target?.data.projectId)
       if(project) {setActive(project.id);setType(project.data.type)}
+      if(target?.kind==='resume') setType('简历')
     }).catch(e=>!ignore&&toast.push(e.message,'err')).finally(()=>!ignore&&setBusy(false))
     return ()=>{ignore=true}
   },[params])

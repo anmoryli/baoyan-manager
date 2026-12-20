@@ -25,3 +25,5 @@
   .pj-body aside { max-height:175px; overflow:auto }
 }
 @media (max-width:610px) { .pj-grid { grid-template-columns:1fr } }
+.pj-notices { margin:16px 0; padding:12px; border:1px solid var(--border); border-radius:8px }
+.pj-notices label { display:inline-flex; gap:6px; margin-right:12px; align-items:center }
