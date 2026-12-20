@@ -8,7 +8,7 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import config, db
-from .api import growth_api
+from .api import growth_api, import_api, projects_api, study_api
 from .api import ai_api, applications_api, core, materials_api, notices_api, privacy_api, schedule_api
 from .services import backup, desktop_notices, devices, notices, reminders, sync
 
@@ -59,7 +59,8 @@ def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = 256 * 1024 * 1024
     app.config["JSON_AS_ASCII"] = False
     app.json.ensure_ascii = False
-    app.register_blueprint(growth_api.bp)
+    for module in (growth_api, import_api, projects_api, study_api):
+        app.register_blueprint(module.bp)
 
     for bp in (core.bp, notices_api.bp, materials_api.bp, applications_api.bp, schedule_api.bp, ai_api.bp, privacy_api.bp):
         app.register_blueprint(bp)
