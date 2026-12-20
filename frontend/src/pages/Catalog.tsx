@@ -134,6 +134,7 @@ export default function Catalog() {
         <p>本届报名通知　{found.data.notice||'待补公告'}　截止日期　{found.data.deadline||'待核对'}</p>
         <div className="row wrap">
           {found.data.active?<Link className="btn primary" to={'/projects?catalog='+found.id}>去参赛</Link>:<button disabled={busy} className="btn" onClick={()=>run(()=>activate(found))}>启用这条历史记录</button>}
+          <Link className="btn soft" to={'/growth?tab=coach&select='+found.id}>AI 评估参赛建议</Link>
           <button disabled={busy} className="btn" onClick={()=>run(async()=>{
             await saveGrowth('catalog',found.title,{...found.data,favorite:!found.data.favorite},found);await reload()
           })}>{found.data.favorite?'取消收藏':'收藏'}</button>
