@@ -182,7 +182,8 @@ def calculate(payload):
         if total is not None:
             rounding = ROUND_DOWN if rule.get("rounding") == "总分截尾" else ROUND_HALF_UP
             total = total.quantize(D(".01"), rounding=rounding)
-        metrics = {"加分": points, "综合分": total, "绩点": result["gpa"], "均分": avg, "排名比例": rank, "学分": result["earned"]}
+        # 绩点折算只参与综合计分。要求原始课程均分的资格条件仍用学分加权值。
+        metrics = {"加分": points, "综合分": total, "绩点": result["gpa"], "均分": result["avg"], "排名比例": rank, "学分": result["earned"]}
         check = qualification(payload.get("threshold", []), metrics)
         gap = max(D(0), num(rule.get("graduate") or 0, "毕业学分") - result["earned"])
         scenarios.append(dict(label=label, notes=notes, gap=show(gap), check=check,

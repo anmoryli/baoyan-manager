@@ -63,4 +63,5 @@ class StudyTests(unittest.TestCase):
         self.p["rank"] = [dict(scope="专业", place=10, total=100, tie="待核对")]
         metrics = calculate(self.p)["scenarios"][0]["metrics"]
         self.assertEqual(metrics["综合分"], 83.5)
+        self.assertEqual(metrics["均分"], 86)
         self.assertIsNone(metrics["排名比例"])
