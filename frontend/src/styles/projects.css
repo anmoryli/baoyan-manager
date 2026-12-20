@@ -1,0 +1,27 @@
+﻿/* 项目档案采用左侧索引、右侧记录纸。窄窗口下索引移到顶部。 */
+.pj-tabs,.pj-bar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:12px 0 }
+.pj-tabs { border-bottom:1px solid var(--border); margin-bottom:22px }
+.pj-tabs button,.pj-item { color:var(--text-2); background:transparent; border:0; border-bottom:2px solid transparent; padding:10px; cursor:pointer }
+.pj-tabs button[aria-pressed=true] { border-color:var(--accent); color:var(--accent); font-weight:700 }
+.pj-item { text-align:left; width:100%; border-bottom:1px solid var(--divider); overflow-wrap:anywhere }
+.pj-item small { display:block; margin-top:4px; color:var(--text-3) }
+.pj-item[aria-pressed=true],.pj-item:hover,.pj-tabs button:hover { background:var(--accent-soft); color:var(--accent) }
+.pj-body { display:grid; grid-template-columns:minmax(166px,24%) minmax(0,1fr); gap:20px; align-items:start }
+.pj-paper { background:var(--surface); border:1px solid var(--border); border-left:4px solid var(--accent); border-radius:6px; padding:14px 22px; margin-bottom:18px; overflow-wrap:anywhere }
+.pj-paper h3 { font:700 22px/1.5 var(--display); margin:6px 0 12px }
+.pj-paper .pj-bar b { color:var(--ok); margin-right:auto }
+.pj-paper dl>div { display:grid; grid-template-columns:108px 1fr; border-top:1px solid var(--divider); padding:7px 0 }
+.pj-paper dt { color:var(--text-3) }
+.pj-paper dd { margin:0; white-space:pre-wrap }
+.pj-due { display:inline-block; background:var(--warn-soft); color:var(--warn); padding:3px 9px; margin:4px; border-radius:6px }
+.pj-strip { background:var(--surface-2); padding:14px; margin-bottom:18px }
+.pj-strip summary { cursor:pointer; color:var(--accent); font-weight:600 }
+.pj-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px }
+.pj-grid label,.pj-paper label { display:grid; gap:5px; color:var(--text-2) }
+.pj-grid :is(input,textarea,select),.pj :is(input,textarea,select) { min-width:0; width:100%; padding:8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--text) }
+.pj-strip :is(input,select),.pj-bar select { width:auto; max-width:100%; margin:5px }
+@media (max-width:940px) {
+  .pj-body { grid-template-columns:1fr }
+  .pj-body aside { max-height:175px; overflow:auto }
+}
+@media (max-width:610px) { .pj-grid { grid-template-columns:1fr } }
