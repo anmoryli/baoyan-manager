@@ -75,7 +75,7 @@ def clean_db(app):
     for t in (
         "ai_events", "ai_runs", "ai_messages", "ai_recommendations", "application_exports", "application_items", "application_fields",
         "applications", "material_scopes", "material_versions", "materials", "events", "reminder_logs", "tasks", "profile_fields",
-        "sync_queue", "sync_log", "notice_revisions",
+        "sync_queue", "sync_log", "notice_revisions", "growth_records",
     ):
         db.execute(f"DELETE FROM {t}")
     db.execute("DELETE FROM programs")

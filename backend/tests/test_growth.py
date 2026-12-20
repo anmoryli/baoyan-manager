@@ -22,3 +22,43 @@ def test_growth_transaction_and_owner(client, clean_db):
     db.set_setting("ops_user_id", "growth-a")
     assert client.delete(url, json=two).status_code == 200
 
+
+def test_consent_and_model_change(client, clean_db, monkeypatch):
+    from byq.services import llm
+    from types import SimpleNamespace
+
+    cfg = dict(base_url="http://example.org", api_key="test", model="test")
+    monkeypatch.setattr(llm, "_local_config", lambda: cfg)
+    url = "/api/growth/advisor"
+    assert client.get(url).status_code == 400
+    cfg["base_url"] = "https://example.org"
+    preview = client.get(url).get_json()
+    assert "api_key" not in preview
+    data = dict(preview, text="仅个人选中的资料")
+    assert client.post(url, json=data).status_code == 403
+    data["consent"] = True
+    assert client.post(url, json=dict(data, model="old")).status_code == 409
+    sent = []
+
+    def answer(messages):
+        sent.append(messages[-1])
+        return SimpleNamespace(content="任务|联系导师|")
+
+    monkeypatch.setattr(llm, "chat_model", lambda snapshot: SimpleNamespace(invoke=answer))
+    assert client.post(url, json=data).get_json()["answer"] == "任务|联系导师|"
+    assert sent == [("human", data["text"])]
+
+
+def test_undo_preserves_followup_changes(client, clean_db):
+    from byq.services.growth import save_batch, list_records
+
+    with client.application.app_context():
+        advice, = save_batch([dict(kind="advice", title="计划", data={"accepted": [0, 1]})])
+        goals = save_batch([dict(kind="goal", title="任务", data=dict(advice=advice["id"], step=i)) for i in range(2)])
+        save_batch([dict(goals[1], title="已经修改")])
+        url = "/api/growth/undo"
+        assert client.post(url, json=dict(report=advice, step=1, goalId=goals[1]["id"])).status_code == 409
+        assert client.post(url, json=dict(report=advice, step=0, goalId=goals[0]["id"])).status_code == 200
+        assert list_records("advice")[0]["data"]["accepted"] == [1]
+        assert [r["title"] for r in list_records("goal")] == ["已经修改"]
+

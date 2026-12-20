@@ -73,3 +73,24 @@ def remove(key, revision):
         ).rowcount:
             raise RuntimeError("记录已变更，请刷新后核对")
 
+
+def undo_advice(report, goal_id, step):
+    """只撤回当时创建且未再编辑的目标，不覆盖后续调整。"""
+    if not isinstance(report, dict) or type(step) is not int or type(goal_id) is not int:
+        raise ValueError("请选择已采纳的建议")
+    with db.tx() as conn:
+        user = owner()
+        advice = db.q1("SELECT data FROM growth_records WHERE owner=? AND id=? AND kind='advice' AND revision=?",
+                       (user, report.get("id"), report.get("revision")))
+        goal = db.q1("SELECT data FROM growth_records WHERE owner=? AND id=? AND kind='goal' AND revision=1",
+                     (user, goal_id))
+        if not advice or not goal:
+            raise RuntimeError("目标或建议已变更，请刷新后核对")
+        data, source = json.loads(advice["data"]), json.loads(goal["data"])
+        if (source.get("advice"), source.get("step")) != (report["id"], step) or step not in data["accepted"]:
+            raise ValueError("这条目标和建议不匹配")
+        data["accepted"].remove(step)
+        conn.execute("DELETE FROM growth_records WHERE id=? AND owner=?", (goal_id, user))
+        conn.execute("UPDATE growth_records SET data=?,revision=revision+1,updated_at=? WHERE id=? AND owner=?",
+                     (db.jdumps(data), db.now_iso(), report["id"], user))
+
