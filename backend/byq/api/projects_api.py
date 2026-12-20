@@ -1,6 +1,6 @@
 ﻿"""把学生核对过的简历正文按原顺序排成 PDF。"""
 from flask import Response
-import fitz
+import pymupdf as fitz
 
 from .. import config
 from .common import body, handle_errors, make_blueprint
@@ -48,4 +48,3 @@ def resume():
     data = body()
     pdf = render_resume(str(data.get("title") or "").strip(), str(data.get("content") or "").strip())
     return Response(pdf, mimetype="application/pdf", headers={"Cache-Control": "no-store"})
-
