@@ -17,12 +17,15 @@ const prompts=[
 // 从允许预览的字段中摘取片段，名单、联系方式、证明和研究附件不随记录发送。
 function snippet(r:GrowthRecord) {
   const d=r.data
-  const keys=['term','area','budget','hours','due','current','target','note','type','state','year','topic','clause','source',
+  const keys=['term','area','budget','hours','due','time','until','current','target','note','type','state','year','topic','clause','source',
     'category','score','credit','gpa','place','total','scope','track','group','level','requirement','notice','deadline','value','policy','weight','mapping']
   const fields=keys.filter(k=>d[k]!==undefined && typeof d[k]!=='object').map(k=>k+'='+d[k])
   for(const k of ['研究问题','方法','结果','本周进展','下一步','审稿意见','服务内容','调研资料','工作内容','贡献','奖项','级别']){
     if(d.fields?.[k])fields.push(k+'='+d.fields[k])
   }
+  if(Array.isArray(d.deadlines))for(const task of d.deadlines)fields.push(task.title+' '+task.due)
+  if(r.kind==='studySnapshot')fields.push(JSON.stringify(d.result?.scenarios))
+  if(r.kind==='resume')for(const part of d.parts)fields.push(part.text)
   return ['[资料'+r.id+'] '+r.title,...fields].join(' · ')
 }
 type Props={rows:GrowthRecord[],term:string,reload:()=>Promise<GrowthRecord[]>}

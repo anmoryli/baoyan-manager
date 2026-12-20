@@ -1,4 +1,4 @@
-import { GrowthRecord } from './growth'
+import type { GrowthRecord } from './growth'
 
 // 日期按电脑所在时区显示，跨日差用日历日期计算。
 export function today() {
@@ -19,7 +19,7 @@ export function sourceLink(row:GrowthRecord) {
   if (row.kind==='policy') return '/growth?tab=policy&id='+row.id
   if (row.kind==='goal'||row.kind==='semester') return '/growth?tab=plan&id='+row.id
   if (row.kind==='catalog') return '/catalog'
-  if (row.kind==='event') return '/schedule?event='+row.id
+  if (row.kind==='event') return '/schedule?event='+Math.abs(row.id)
   if (['project','projectEntry','achievement','resume'].includes(row.kind)) return '/projects?id='+(row.data.projectId||row.id)
   return '/study?tab='+row.kind
 }
@@ -43,7 +43,22 @@ export function agenda(rows:GrowthRecord[]) {
 }
 
 export function studyInput(rows:GrowthRecord[]) {
+  requireCurrentPolicies(rows)
   const data=(kind:string)=>rows.filter(r=>r.kind===kind).map(r=>r.data)
   return {rule:{repeat:'待核对',...data('studyRule')[0]}, course:data('course'), rank:data('rank'), claim:data('claim'), threshold:data('threshold'), candidate:data('candidate')}
+}
+
+// 成绩方案锁定学生核对时的政策版本。原文变动后，先重选依据，再生成新结果。
+export function requireCurrentPolicies(rows:GrowthRecord[]) {
+  const policies=rows.filter(r=>r.kind==='policy')
+  for (const ref of rows.filter(r=>['studyRule','threshold'].includes(r.kind)&&r.data.policyId)) {
+    const policy=policies.find(r=>r.id===ref.data.policyId)
+    if(!policy?.data.active || policy.revision!==ref.data.policyRevision)
+      throw Error(ref.title+' 的政策依据已变更，请编辑并重新选择已核对的条款。')
+    const d=policy.data
+    if(d.topic && !d.basis?.trim() && policies.some(p=>p.id!==policy.id&&p.data.school===d.school&&
+      p.data.year===d.year&&p.data.topic===d.topic&&p.data.clause!==d.clause))
+      throw Error('同一届有不同的「'+d.topic+'」条款，请在本校政策中填写采用依据，再重新引用。')
+  }
 }
 

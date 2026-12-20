@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { api } from '../lib/api'
+import { api, fileUrl } from '../lib/api'
+import { requireCurrentPolicies } from '../lib/planning'
 import { batchGrowth, deleteGrowth, listGrowth, saveGrowth, type GrowthRecord } from '../lib/growth'
 import { Modal, useToast } from '../components/ui'
 import GrowthImport from '../components/GrowthImport'
@@ -89,6 +90,7 @@ export default function Study() {
     let active=true
     setResult(undefined)
     setError('')
+    try { requireCurrentPolicies(records) } catch(e:any) {setError(e.message);return}
     api('/api/study/calculate',{body:payload}).then(r=>{if(active)setResult(r)}).catch(e=>{if(active)setError(e.message)})
     return ()=>{active=false}
   },[records,term,category])
@@ -186,6 +188,9 @@ export default function Study() {
       return <article key={r.id}>
         <div><strong>{r.title}</strong><p>{summary(d,kind)}</p>
           {kind==='course'&&line&&<b>{line.reason||'绩点 '+line.gpa+' · 绩点积 '+line.points}</b>}
+          {kind==='course'&&d.materialId&&<a download href={fileUrl('/api/materials/'+d.materialId+'/file?version='+d.versionId)}> 下载原成绩单</a>}
+          {d.policyId&&<Link to={'/growth?tab=policy&id='+d.policyId}> 查看条款</Link>}
+          {d.achievementId&&<Link to={'/projects?id='+d.achievementId}> 回查成果</Link>}
           {kind==='threshold'&&result?.scenarios.map((s:Data)=>{
             const c=s.check.items[i]
             return c&&<b key={s.label}>{s.label} {c.status} · 当前 {c.current??'待补'} · 差 {c.gap??'—'}　</b>
@@ -212,10 +217,12 @@ export default function Study() {
         {['course','candidate','rank','threshold','claim'].map(k=><details key={k}><summary>{tabs[k]}</summary>{draft.payload[k].map((v:Data,i:number)=><p key={i}>{summary(v,k)}</p>)}</details>)}
       </div>:<>
         <p>{hints[kind]}</p>
-        {kind==='studyRule'&&<select aria-label="引用政策" value="" onChange={e=>{
+        {['studyRule','threshold'].includes(kind)&&<select aria-label="引用政策" value={byKind('policy').some(p=>p.id===draft.policyId&&p.revision===draft.policyRevision)?draft.policyId:''} onChange={e=>{
           const p=byKind('policy').find(r=>String(r.id)===e.target.value)
-          if(p)setField('policy',[p.title,p.data.source,p.data.clause].filter(Boolean).join(' · '))
-        }}><option value="">引用已有政策</option>{byKind('policy').map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select>}
+          setDraft({...draft,policyId:p?.id,policyRevision:p?.revision,
+            [kind==='threshold'?'source':'policy']:p?[p.title,p.data.source,p.data.clause].filter(Boolean).join(' · '):''})
+        }}><option value="">手动填写政策依据</option><option value="manual">取消原条款关联</option>{byKind('policy').filter(p=>p.data.active).map(p=>
+          <option key={p.id} value={p.id}>{[p.data.school,p.data.college,p.data.year,p.title].filter(Boolean).join(' · ')}</option>)}</select>}
         {kind==='claim'&&<select aria-label="选取成果" value="" onChange={e=>{
           const r=byKind('achievement').find(r=>String(r.id)===e.target.value)
           if(r)setDraft({...draft,name:r.title,achievementId:r.id,source:r.title,certificate:r.data.certificate||'',category:r.data.category||''})

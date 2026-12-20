@@ -6,7 +6,8 @@ import { Modal, useToast } from '../components/ui'
 import GrowthImport from '../components/GrowthImport'
 import { batchGrowth, deleteGrowth, GrowthRecord, listGrowth, saveGrowth } from '../lib/growth'
 import { agenda, currentTerm, sourceLink, today } from '../lib/planning'
-import { fileUrl } from '../lib/api'
+import { api, fileUrl } from '../lib/api'
+import type { EventItem } from '../lib/types'
 import GrowthCoach from '../components/GrowthCoach'
 import '../styles/planning.css'
 
@@ -46,7 +47,12 @@ export default function Growth() {
   const {profileMap}=useApp()
   const toast=useToast()
   async function reload() {
-    const items=await listGrowth()
+    const [items,events]=await Promise.all([listGrowth(),api<{items:EventItem[]}>('/api/events')])
+    // 保留申请日程原有入口。负编号只在列表展示时用，避免和成长记录重号。
+    for(const e of events.items) {
+      items.push({id:-Number(e.id),kind:'event',title:e.title,revision:0,updated_at:'',
+        data:{due:e.starts_at.slice(0,10),time:e.starts_at.slice(11,16),until:e.ends_at?.slice(11,16),done:e.done}})
+    }
     setRows(items)
     setError('')
     return items
@@ -130,7 +136,7 @@ export default function Growth() {
       {goals.map(r=><div className="pl-goal" key={r.id}>
         <button className="btn icon" aria-label={r.data.done?'重新打开':'完成目标'} disabled={busy||!!r.data.carried} onClick={()=>run(()=>saveGrowth(r.kind,r.title,{...r.data,done:!r.data.done},r))}>
           <Check size={16} color={r.data.done?'green':'#bcc5d5'}/></button>
-        <div><b>{r.title}</b><p>{[r.data.area,r.data.current+' → '+r.data.target,r.data.due,r.data.hours&&r.data.hours+' 小时/周',r.data.carried&&'已转至 '+r.data.carried].filter(x=>x && !String(x).includes('undefined')).join('　')}</p><small>{r.data.note}</small></div>
+        <div><b>{r.title}</b><p>{[r.data.area,(r.data.current||r.data.target)&&((r.data.current||'待填')+' → '+(r.data.target||'待填')),r.data.due,r.data.hours&&r.data.hours+' 小时/周',r.data.carried&&'已转至 '+r.data.carried].filter(Boolean).join('　')}</p><small>{r.data.note}</small></div>
         <button className="btn sm" onClick={()=>begin('goal',r)}>调整</button>
         {tab==='review'&&!r.data.done&&<button className="btn sm" disabled={busy} onClick={()=>carry(r)}>结转</button>}</div>)}
       {tab==='review'?<div className="card"><h3>学期总结</h3><p>{semester?.data.summary||'回顾实际完成值、缺少的证明和下学期的重点。'}</p>
