@@ -36,3 +36,11 @@ class ImportTests(unittest.TestCase):
     def test_empty(self):
         with self.assertRaises(ValueError):
             parse_file("test.csv", b"")
+
+    def test_oversized_merge(self):
+        from zipfile import ZipFile
+        raw = io.BytesIO()
+        with ZipFile(raw, "w") as book:
+            book.writestr("xl/worksheets/sheet1.xml", '<mergeCell ref="A1:Z90000"/>')
+        with self.assertRaisesRegex(ValueError, "合并范围"):
+            parse_file("超大空表.xlsx", raw.getvalue())

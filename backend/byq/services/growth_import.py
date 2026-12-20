@@ -42,6 +42,21 @@ def parse_file(name: str, raw: bytes, text_mode=False):
         with zipfile.ZipFile(io.BytesIO(raw)) as archive:
             if sum(i.file_size for i in archive.infolist()) > 48 * 1024**2:
                 raise ValueError("解压后超过 48 MB，请拆分工作簿")
+            # openpyxl 打开时就会展开合并区域，必须在加载前限制范围。
+            from openpyxl.utils.cell import range_boundaries
+            from xml.etree import ElementTree
+            budget = remaining
+            for path in archive.namelist():
+                if not path.startswith("xl/worksheets/") or not path.endswith(".xml"):
+                    continue
+                with archive.open(path) as source:
+                    for _, node in ElementTree.iterparse(source):
+                        if node.tag.rsplit("}", 1)[-1] == "mergeCell":
+                            x1, y1, x2, y2 = range_boundaries(node.attrib["ref"])
+                            budget -= (x2-x1+1) * (y2-y1+1)
+                            if budget < 0:
+                                raise ValueError("合并范围超过 30 万格，请缩小范围后导入")
+                        node.clear()
         book = openpyxl.load_workbook(io.BytesIO(raw), data_only=True, keep_links=False)
         try:
             for sheet in book.worksheets:
