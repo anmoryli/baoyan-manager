@@ -21,6 +21,17 @@ SCHEMA_VERSION = 1
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+-- 每个账号单独保存成长档案，修改时校验学生打开页面时看到的修订号。
+CREATE TABLE IF NOT EXISTS growth_records (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  owner TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  data TEXT NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_growth_owner ON growth_records(owner, kind, id);
 
 CREATE TABLE IF NOT EXISTS profile_fields (
   key TEXT PRIMARY KEY,
