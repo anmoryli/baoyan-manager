@@ -79,6 +79,9 @@ export default function Study() {
   const rows=kind==='course'?visible:byKind(kind)
   const ruleRow=byKind('studyRule')[0]
   const rule:Data={...defaults,...ruleRow?.data}
+  // 保存来源修订号。新录入成绩、切换条款后仍能分辨旧快照。
+  const revisions=records.filter(r=>['course','rank','studyRule','policy','claim','threshold','candidate'].includes(r.kind))
+    .map(r=>r.id+'@'+r.revision).join(',')
   // 快速切换筛选项时只接受最后一次返回，防止上个范围的结果混进快照。
   const payload={term,category,rule,course:visible.map(r=>r.data),rank:byKind('rank').map(r=>r.data),
     claim:byKind('claim').map(r=>r.data),threshold:byKind('threshold').map(r=>r.data),candidate:byKind('candidate').map(r=>r.data)}
@@ -114,7 +117,7 @@ export default function Study() {
       if(kind==='course'&&courses.some(r=>r.id!==editing?.id&&identity(r.data)===identity(draft)))throw new Error('课程已存在，请修改原成绩或填写新的修读次数')
       if(kind==='studySnapshot'){
         if(!result)throw new Error('请先完成测算')
-        data={...draft,result,payload}
+        data={...draft,result,payload,revisions}
       }
       if(kind==='claim'){
         if(['核准','提交','补交','复核','假设'].includes(draft.state)&&!draft.value)throw new Error('请填写分数')
@@ -188,7 +191,11 @@ export default function Study() {
             return c&&<b key={s.label}>{s.label} {c.status} · 当前 {c.current??'待补'} · 差 {c.gap??'—'}　</b>
           })}
           {kind==='claim'&&d.history?.length>0&&<details><summary>历史申报</summary>{d.history.map((h:Data,j:number)=><p key={j}>{h.at} · {summary(h,'claim')}</p>)}</details>}
-          {kind==='studySnapshot'&&<p>{d.result.scenarios.map((s:Data)=>s.label+' '+(s.metrics.综合分??'—')+' · '+s.check.state).join('　')}</p>}
+          {kind==='studySnapshot'&&<>
+            {d.revisions!==revisions&&<b>来源记录有变，待重新测算</b>}
+            <p>{d.payload.term||'全部学期'} · {d.payload.category||'全部课程'} · {d.payload.rule.batch||'全部批次'}</p>
+            <p>{d.result.scenarios.map((s:Data)=>s.label+' '+(s.metrics.综合分??'—')+' · '+s.check.state).join('　')}</p>
+          </>}
         </div>
         <Link className="btn" to={'/growth?tab=coach&select='+r.id}>问 AI</Link><button className="btn" onClick={()=>begin(r)}>{kind==='studySnapshot'?'查看':'编辑'}</button>
       </article>
