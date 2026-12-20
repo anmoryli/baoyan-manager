@@ -254,7 +254,7 @@ export default function Projects() {
   function display(r:Row) {
     const d=r.data, parent=r.kind==='projectEntry'?current:undefined
     const c=d.catalog
-    const recorded=rows.some(x=>x.kind==='achievement'&&x.data.sourceId===r.id)
+    const recorded=rows.find(x=>x.kind==='achievement'&&x.data.sourceId===r.id)
     return <article className="pj-paper" id={'project-'+r.id} key={r.id}>
       <div className="pj-bar"><small>{d.type}　{d.term}</small><b>{d.state}</b>
         <button className="btn sm" onClick={()=>setDraft({type:d.type,row:r,parent})}>编辑与历史</button>
@@ -272,17 +272,30 @@ export default function Projects() {
         {['论文','赛程'].includes(d.type) && <button className="btn soft" onClick={()=>setDraft({type:d.type,source:r,parent})}>{d.type==='论文'?'转投新一轮':'新增下一轮'}</button>}
         <button className="btn sm" onClick={()=>promote(r)}>{recorded?'更新成果':'收录为成果'}</button>
         <Link className="btn sm" to={'/growth?tab=coach&select='+r.id}>请 AI 分析</Link>
-        {recorded && <Link to="/study?tab=claim">发起认定 →</Link>}
+        {recorded && <Link to={'/study?tab=claim&achievement='+recorded.id}>发起认定 →</Link>}
       </div>
     </article>
   }
   return <div className="main-inner pj">
     <div className="page-head"><div className="grow"><h1>项目与经历</h1><div className="page-desc">跟踪每轮进度，留存提交版本，挑选成果写入简历。</div></div>
       <Link className="btn" to="/growth?tab=calendar">成长日程</Link>
-      {type!=='简历' && <button className="btn primary" onClick={()=>setDraft({type})}><Plus size={16}/>新增{type}</button>}
+      {type!=='简历' && type!=='成果中心' && <button className="btn primary" onClick={()=>setDraft({type})}><Plus size={16}/>新增{type}</button>}
     </div>
-    <div className="pj-tabs">{[...categories,'简历'].map(k=><button key={k} aria-pressed={type===k} onClick={()=>{setType(k);setQuery('')}}>{k}</button>)}</div>
-    {busy?'正在读取…':type==='简历'?<Resume rows={rows} saved={saved}/>:<>
+    <div className="pj-tabs">{[...categories,'成果中心','简历'].map(k=><button key={k} aria-pressed={type===k} onClick={()=>{setType(k);setQuery('')}}>{k}</button>)}</div>
+    {busy?'正在读取…':type==='简历'?<Resume rows={rows} saved={saved}/>:type==='成果中心'?<>
+      <input type="search" className="input" placeholder="按成果、类别或证书编号查找" value={query} onChange={e=>setQuery(e.target.value)}/>
+      {!rows.some(r=>r.kind==='achievement')&&<p>在项目或过程记录中选择「收录为成果」，即可在这里核对证明并申报。</p>}
+      {rows.filter(r=>r.kind==='achievement'&&[r.title,r.data.category,r.data.certificate].join(' ').includes(query)).map(r=>
+        <article className="pj-paper" key={r.id}><h3>{r.title}</h3>
+          <p>{r.data.category}　{r.data.certificate||'待补证书编号'}　{r.data.contribution}</p>
+          <Files files={r.data.files} materials={materials}/>
+          <div className="pj-bar">
+            <Link to={'/projects?id='+r.data.sourceId}>回查经历</Link>
+            <Link to={'/study?tab=claim&achievement='+r.id}>发起认定</Link>
+            {rows.filter(c=>c.kind==='claim'&&c.data.achievementId===r.id).map(c=>
+              <Link key={c.id} to={'/study?tab=claim&id='+c.id}>{c.data.batch} · {c.data.state}</Link>)}
+          </div></article>)}
+    </>:<>
       {type==='社会实践' && <Practice rows={rows.filter(r=>r.kind==='projectEntry' && ['签到','报告'].includes(r.data.type))}/>}
       <div className="pj-body"><aside>
         <input type="search" placeholder="查名称、阶段或学期" value={query} onChange={e=>setQuery(e.target.value)}/>

@@ -73,7 +73,25 @@ export default function Study() {
   const [busy,setBusy] = useState(false)
   const toast=useToast()
   const reload=()=>listGrowth().then(setRecords)
-  useEffect(()=>{reload().catch(e=>toast.push(e.message,'err'))},[])
+  useEffect(()=>{
+    let active=true
+    listGrowth().then(items=>{
+      if(!active)return
+      setRecords(items)
+      const source=items.find(r=>r.kind==='achievement'&&r.id===Number(params.get('achievement')))
+      const existing=items.find(r=>r.kind===kind&&r.id===Number(params.get('id')))
+      if(existing)begin(existing)
+      else if(kind==='claim'&&source){
+        setEditing(undefined)
+        setDraft({state:'草稿',batch:items.find(r=>r.kind==='studyRule')?.data.batch,...fromAchievement(source)})
+      }
+    }).catch(e=>toast.push(e.message,'err'))
+    return ()=>{active=false}
+  },[params])
+  function fromAchievement(r:Row){
+    return {name:r.title,achievementId:r.id,source:r.title,certificate:r.data.certificate||'',category:r.data.category||'',
+      files:r.data.files||[],work:'成果 '+r.id,achievementRevision:r.revision}
+  }
   const byKind=(key:string)=>records.filter(r=>r.kind===key)
   const courses=byKind('course')
   const visible=courses.filter(r=>(!term||r.data.term===term)&&(!category||r.data.category===category))
@@ -122,6 +140,7 @@ export default function Study() {
         data={...draft,result,payload,revisions}
       }
       if(kind==='claim'){
+        if(draft.achievementId&&rows.some(r=>r.id!==editing?.id&&r.data.batch===draft.batch&&r.data.achievementId===draft.achievementId))throw new Error('该批次已有这项成果，请在原记录上补交或复核')
         if(['核准','提交','补交','复核','假设'].includes(draft.state)&&!draft.value)throw new Error('请填写分数')
         if(['核准','提交','补交'].includes(draft.state)&&!draft.source&&!draft.certificate)throw new Error('请补充证明材料或证书编号')
         if(draft.certificate&&rows.some(r=>r.id!==editing?.id&&r.data.batch===draft.batch&&r.data.certificate?.trim().toLowerCase()===draft.certificate.trim().toLowerCase()))throw new Error('同批证书重复，请修改原记录')
@@ -225,7 +244,7 @@ export default function Study() {
           <option key={p.id} value={p.id}>{[p.data.school,p.data.college,p.data.year,p.title].filter(Boolean).join(' · ')}</option>)}</select>}
         {kind==='claim'&&<select aria-label="选取成果" value="" onChange={e=>{
           const r=byKind('achievement').find(r=>String(r.id)===e.target.value)
-          if(r)setDraft({...draft,name:r.title,achievementId:r.id,source:r.title,certificate:r.data.certificate||'',category:r.data.category||''})
+          if(r)setDraft({...draft,...fromAchievement(r)})
         }}><option value="">从成果中心选择</option>{byKind('achievement').map(r=><option value={r.id} key={r.id}>{r.title}</option>)}</select>}
         <div className="st-grid">{Object.entries(fields[kind]).map(([k,label])=><label key={k}>{label}
           {choices[k]?<select value={draft[k]??choices[k][0]} onChange={e=>setField(k,e.target.value)}>
