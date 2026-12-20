@@ -1,0 +1,25 @@
+/* 将核准值和试算值放在同一张表里，便于对照。 */
+.study-page { font-variant-numeric: tabular-nums; overflow-wrap:anywhere }
+.st-hero { display:grid; grid-template-columns:repeat(auto-fit,minmax(106px,1fr)); gap:14px; padding:22px; background:var(--accent); color:white; border-radius:14px }
+.st-hero strong {display:block;font-size:22px;margin-top:5px}
+.study-page p { margin:8px 0; color:var(--text-2); line-height:1.7 }
+.st-scroll {overflow:auto}
+.st-scroll table { width:100%; background:var(--surface); border-collapse:collapse; white-space:nowrap }
+.st-scroll :is(th,td) { text-align:right; padding:9px 12px; border-bottom:1px solid var(--divider) }
+.st-scroll th:first-child { text-align:left }
+.st-scroll thead { color:var(--accent); background:var(--accent-soft) }
+.study-page details {padding:10px 0}
+.study-page summary {color:var(--accent);cursor:pointer}
+.st-tabs {display:flex;flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--border);margin-top:16px}
+.st-tabs button {padding:10px;background:none;border:0;cursor:pointer;color:var(--text-2)}
+.st-tabs [aria-current] {color:var(--accent);font-weight:bold;box-shadow:inset 0 -3px var(--accent)}
+.st-toolbar,.study-page article,.st-trend {display:flex;align-items:center;justify-content:space-between;gap:14px;padding:10px 0}
+.st-toolbar button,.study-page article button { flex-shrink:0 }
+.study-page article {border-bottom:1px solid var(--border)}
+.study-page article b { color:var(--accent) }
+.st-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:16px 0}
+.st-grid label {display:grid;gap:6px}
+.st-grid :is(input,select), .st-toolbar select {min-width:0;padding:9px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text)}
+.st-empty,.st-goal {padding:14px;background:var(--accent-soft);border-radius:10px}
+.st-trend meter {flex:1}
+.st-trend span {min-width:135px}
