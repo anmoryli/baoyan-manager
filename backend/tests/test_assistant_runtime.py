@@ -8,7 +8,7 @@ from uuid import uuid4
 import pytest
 
 from byq import db
-from byq.services import model_profiles
+from byq.services import assistant_tools, model_profiles
 from tests.test_mcp_client import endpoint, enable
 
 
@@ -185,3 +185,19 @@ def test_model_credentials_and_revocation(client, local_model, monkeypatch):
     assert model_profiles.resolve(owner, key)["api_key"] == "fake-key"
     assert "fake-key" not in str(client.get("/api/models").json)
     assert client.delete("/api/models/" + key).status_code == 200 and not secrets
+
+
+def test_direct_linked_record_scope(client, local_model):
+    from byq import db
+    _, received = local_model
+    # 业务页只传记录编号。模型可看到课程信息，附件路径和联系方式留在本机。
+    course = {"kind": "course", "title": "离散数学", "data": {
+        "credit": 2, "score": 89, "contact": "private-contact", "attachment": "private-file"}}
+    record = client.post("/api/growth", json={"items": [course]}).json["items"][0]
+    key = str(record["id"])
+    row = until(client, direct(client, "综合规划", "帮我排复习计划", select=key))
+    text = received[-1][1]["messages"][-1]["content"]
+    assert "当前记录" in row["trace"] and "离散数学" in text and "89" in text
+    assert "private-contact" not in text and "private-file" not in text
+    with pytest.raises(ValueError, match="记录已失效"):
+        assistant_tools.selected("another-account", key)
