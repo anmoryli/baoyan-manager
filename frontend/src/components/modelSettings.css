@@ -1,0 +1,11 @@
+.model-settings { color:var(--text); overflow-wrap:anywhere; min-width:0 }
+.model-settings header,.model-settings footer,.model-settings strong,.model-settings article small { display:flex; flex-wrap:wrap; align-items:center; gap:7px }
+.model-settings header { justify-content:space-between }
+.model-settings article { padding:14px 0; border-top:1px solid var(--border) }
+.model-settings p,.model-settings form small { color:var(--text-2); margin:6px 0 12px; line-height:1.65 }
+.model-settings [role=alert] { color:#ac3434 }
+.model-settings article small,.model-settings [role=status] { color:var(--ok) }
+.model-settings form { background:var(--surface-2); padding:15px; border-radius:12px; margin-bottom:10px }
+.model-settings label { display:block; margin:9px 0 }
+.model-settings :is(input:not([type=checkbox]),select) { display:block; width:100%; padding:8px; margin-top:4px; border:1px solid var(--border); background:var(--surface); color:var(--text); border-radius:8px }
+.model-settings form footer { justify-content:flex-end; margin-top:16px }
