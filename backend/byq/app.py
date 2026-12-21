@@ -8,7 +8,8 @@ from pathlib import Path
 from flask import Flask, jsonify, request, send_from_directory
 
 from . import config, db
-from .api import growth_api, import_api, projects_api, study_api
+from .api import growth_api, import_api, projects_api, study_api, assistant_api, mcp_api, memory_api, models_api
+from .services import assistant_runtime, memory
 from .api import ai_api, applications_api, core, materials_api, notices_api, privacy_api, schedule_api
 from .services import backup, desktop_notices, devices, notices, reminders, sync
 
@@ -50,6 +51,8 @@ def _background_maintenance(app: Flask) -> None:
 def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
     config.ensure_dirs()
     db.init_db()
+    memory.init_db()
+    assistant_runtime.init_db()
     try:
         notices.load_builtin_sources()
     except Exception:
@@ -59,7 +62,7 @@ def create_app(start_services: bool = True, auto_backup: bool = True) -> Flask:
     app.config["MAX_CONTENT_LENGTH"] = 256 * 1024 * 1024
     app.config["JSON_AS_ASCII"] = False
     app.json.ensure_ascii = False
-    for module in (growth_api, import_api, projects_api, study_api):
+    for module in (growth_api, import_api, projects_api, study_api, assistant_api, mcp_api, memory_api, models_api):
         app.register_blueprint(module.bp)
 
     for bp in (core.bp, notices_api.bp, materials_api.bp, applications_api.bp, schedule_api.bp, ai_api.bp, privacy_api.bp):

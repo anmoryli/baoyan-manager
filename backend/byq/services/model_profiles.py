@@ -155,7 +155,14 @@ def resolve(owner: str, profile_id: str = "") -> dict:
                 raise ValueError("本机未找到该模型密钥，请编辑配置并重新填写")
             return dict(source="custom", base_url=item["base_url"], model=item["model"],
                         api_key=key or "local", anonymous=not key, timeout=120, mode=item["mode"])
-    cfg = llm.load_config()
+    # 获取默认模型配置也会用到设备凭据。明文公网地址只读本机配置。
+    server = urlsplit(db.get_setting("ops_server_url", "") or "")
+    if server.scheme == "http" and server.hostname not in _loopback:
+        cfg = dict(llm._local_config(), source="local")
+        if not cfg.get("base_url"):
+            raise ValueError("默认服务尚未启用 HTTPS。请在模型设置选择本机模型或 HTTPS 云端模型。")
+    else:
+        cfg = llm.load_config()
     url = urlsplit(cfg.get("base_url", ""))
     if url.scheme == "http" and url.hostname not in _loopback:
         local = llm._local_config()

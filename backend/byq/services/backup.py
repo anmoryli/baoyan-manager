@@ -69,6 +69,10 @@ def restore(src: Path) -> dict:
         shutil.copytree(work / "materials", config.MATERIALS_DIR)
     config.ensure_dirs()
     db.init_db()
+    # 从旧版恢复后，当前进程也要能打开智能体和长期记忆。
+    from . import assistant_runtime, memory
+    memory.init_db()
+    assistant_runtime.init_db()
     shutil.rmtree(work, ignore_errors=True)
     return {"ok": True, "pre_restore_backup": pre["path"], "restored_from": str(src)}
 

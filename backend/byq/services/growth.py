@@ -28,6 +28,24 @@ def list_records(kind=None):
     return rows
 
 
+def check_policy_refs(user):
+    """自动调成绩工具时，和测算页面一样先核对引用的政策有没有变化。"""
+    rows = db.q("SELECT id,kind,revision,data FROM growth_records WHERE owner=? AND kind IN ('studyRule','threshold','policy')", (user,))
+    policies = {r["id"]: (r["revision"], json.loads(r["data"])) for r in rows if r["kind"] == "policy"}
+    for row in rows:
+        ref = json.loads(row["data"])
+        if row["kind"] == "policy" or not ref.get("policyId"):
+            continue
+        rev, rule = policies.get(ref["policyId"], (None, {}))
+        if not rule.get("active") or rev != ref.get("policyRevision"):
+            raise ValueError("政策已变更，请重新核对计算依据")
+        if rule.get("topic") and not rule.get("basis", "").strip():
+            for _, other in policies.values():
+                if (all(rule.get(k) == other.get(k) for k in ("school", "year", "topic"))
+                        and rule.get("clause") != other.get("clause")):
+                    raise ValueError("同主题条款有冲突，请先确认政策依据")
+
+
 def save_batch(items):
     if not isinstance(items, list) or not items:
         raise ValueError("请先选择要保存的记录")
