@@ -1,5 +1,6 @@
 """模型传输层。增量读取文本和工具参数，取消任务时同步结束 HTTP 读取。"""
 import json
+import logging
 import ssl
 from uuid import uuid4
 
@@ -44,7 +45,22 @@ async def complete(cfg, messages, tools, token):
                                  trust_env=False, follow_redirects=False) as client:
         async with client.stream("POST", url, json=payload, headers=headers) as res:
             if res.status_code != 200:
-                raise RuntimeError(f"模型服务返回 HTTP {res.status_code}，请检查模型设置")
+                # 上游拒绝时把状态码和它自己的错误说明带出来，省得只看到一个数字猜原因。
+                raw = ""
+                try:
+                    raw = (await res.aread()).decode("utf-8", "replace")[:500]
+                except Exception:
+                    pass
+                logging.warning("模型请求被拒 HTTP %s mode=%s 响应=%s",
+                                res.status_code, cfg.get("mode"), raw)
+                message = ""
+                try:
+                    error = json.loads(raw).get("error") or {}
+                    message = error.get("message") if isinstance(error, dict) else ""
+                except Exception:
+                    message = ""
+                suffix = ("：" + message[:160]) if isinstance(message, str) and message.strip() else ""
+                raise RuntimeError(f"模型服务返回 HTTP {res.status_code}{suffix}，请检查模型设置")
             async for frame in _frames(res):
                 if frame.get("error"):
                     raise RuntimeError("模型服务中断了回答")

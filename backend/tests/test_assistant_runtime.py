@@ -96,6 +96,40 @@ def test_model_switch_and_memory(client, local_model):
     assert client.get("/api/models").json["selected"] == "default"
 
 
+def test_plain_chat_never_sends_tools(client, clean_db):
+    """普通聊天模式不能给上游发 tools，否则不支持 function calling 的模型会直接回 400。"""
+    owner = uuid4().hex
+    db.set_setting("ops_user_id", owner)
+    requests = []
+
+    class Model(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            # 记忆提取走的是同一套传输层，但它本身就该是普通消息。
+            if "长期记忆意图判断" not in body["messages"][0]["content"]:
+                requests.append(body)
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+            data = json.dumps({"choices": [{"delta": {"content": "已收到"}}]})
+            self.wfile.write(f"data: {data}\n\n".encode())
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Model) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        item = client.post("/api/models", json=dict(
+            name="普通", model="demo",
+            base_url=f"http://127.0.0.1:{server.server_port}/v1", mode="json_local")).json["item"]
+        client.post("/api/models/select", json={"id": item["id"]})
+        try:
+            row = until(client, send(client, question="你好"))
+        finally:
+            server.shutdown()
+
+    assert row["answer"] == "已收到"
+    assert requests and all("tools" not in body for body in requests)
+
+
 def test_cancel_during_stream(client, local_model):
     path = send(client, question="暂停")
     until(client, path, lambda r: bool(r["answer"]))

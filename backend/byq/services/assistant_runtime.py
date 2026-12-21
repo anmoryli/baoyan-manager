@@ -120,8 +120,9 @@ def prepare(user, data, *, direct=False):
         result = assistant_tools.read(user, role, name, str(data.get("keyword", ""))[:100])
         sources.append(name)
         context.append(name + "：" + db.jdumps(result))
-    use_mcp = external and (cfg.get("mode") != "json_local" if direct else data.get("mcp") is True)
-    if use_mcp and cfg.get("mode") == "json_local":
+    # mode 只有 native 才走工具链路；缺省或 json_local 都当普通聊天，宁可少给工具也不发非法请求。
+    use_mcp = external and (cfg.get("mode") == "native" if direct else data.get("mcp") is True)
+    if use_mcp and cfg.get("mode") != "native":
         raise ValueError("当前模型只接收普通消息，请切换到支持工具调用的模型")
     available = mcp_client.tools(user) if use_mcp else []
     if use_mcp and not available and not direct:
@@ -330,7 +331,8 @@ def start(user, data, expected=None):
     names = data.get("tool_names") or []
     tools = []
     if names:
-        if data["role"] in ("心理支持", "成长助手") or cfg.get("mode") == "json_local":
+        # 和工具下发保持同一口径：不是明确 native 就不允许带外部工具。
+        if data["role"] in ("心理支持", "成长助手") or cfg.get("mode") != "native":
             raise PermissionError("当前场景不开放外部工具")
         tools = [t for t in mcp_client.tools(user) if t["function"]["name"] in names]
         if len(tools) != len(names):

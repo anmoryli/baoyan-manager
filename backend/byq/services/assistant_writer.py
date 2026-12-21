@@ -28,7 +28,8 @@ def enabled(turn):
 
 
 def tools(turn, external):
-    if enabled(turn) and turn.cfg.get("mode") != "json_local":
+    # 只有明确声明原生工具调用时才发工具，缺省按普通聊天，避免上游不支持 function calling 直接回 400。
+    if enabled(turn) and turn.cfg.get("mode") == "native":
         return [*external, TOOL]
     return external
 
@@ -102,7 +103,7 @@ def summary(rows):
 
 
 async def write(turn, call):
-    if not enabled(turn) or turn.cfg.get("mode") == "json_local":
+    if not enabled(turn) or turn.cfg.get("mode") != "native":
         raise PermissionError("本次对话不开放记忆工具")
     try:
         rows = await check(turn)
