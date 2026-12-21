@@ -478,6 +478,9 @@ def _t_verify_official(notice_id: int) -> str:
     r.check_cancel()
     fetched = db.now_iso()
     if live:
+        # 核验后以本次读到的条件为准，避免继续沿用核验前的候选快照。
+        r.facts["notices"][n["id"]] = dict(n, conditions=parsed.get("conditions") or [],
+                                            raw_text=detail.get("text", ""))
         result = {
             "notice_id": n["id"],
             "verified": True,
@@ -861,6 +864,9 @@ def build_recommendations(r: Run, answer: str) -> list[dict]:
         cmp = conditions.compare(profile_extract.profile(), n, verified=verified)
         r.facts["compared"][nid] = cmp
         tier, detail = positioning.assess(prof, n, cmp)
+        # 预检可以包含待查项，最终建议只保留在线核实且通过比对的通知。
+        if not verified or cmp["status"] != "符合硬性条件":
+            continue
         if not positioning.available(n) or tier in ("暂缓", "低优先级"):
             continue
         refs = positioning.history(n)

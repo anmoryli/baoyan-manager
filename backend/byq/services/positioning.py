@@ -79,6 +79,8 @@ def assess(p, n, comparison):
         reasons.append(f"建议查{origin}同专业往届去向")
     if any(h["met"] is False for h in comparison["hard_conditions"]):
         tier, why = "暂缓", "存在未达标条件，先复核原文"
+    elif not comparison["hard_conditions"] or any(h["met"] is None for h in comparison["hard_conditions"]):
+        tier, why = "待补资料", "申请条件或档案信息待核实，暂不推荐"
     elif (school in TOP or school in REACH) and (not ranked or not major):
         tier, why = "低优先级", "高竞争院校需先补齐专业和排名"
     elif not ranked or not major:

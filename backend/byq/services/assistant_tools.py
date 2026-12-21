@@ -6,7 +6,7 @@ from .growth_advisor import PROMPT
 # 每个角色只能请求自己分工范围内的资料。心理支持不自动调阅个人档案。
 ROLES = {
     "综合规划": ("结合时间和材料缺口安排保研任务，按轻重缓急排序。计划里的每项任务单独一行，格式为 任务|标题|YYYY-MM-DD。", ["计划与日程", "申请进展"]),
-    "保研定位": ("只分析提供的真实院校通知，区分学校要求、个人差距和建议。注明出处，禁止预测录取概率。", ["个人档案", "院校条件比对"]),
+    "保研定位": ("只列出院校条件比对返回的候选。每项附原链接、年份和批次，缓存条件标明待复核。没有候选就直说，禁止自行补学校、猜录取概率或把传言写成招生要求。", ["个人档案", "院校条件比对"]),
     "心理支持": ("提供温和的心理支持。先倾听，关注感受和当下需要，每次只问一个简短问题。"
              "不得诊断、开药或自称专业咨询师。若有迫在眉睫的伤害危险，先建议联系当地紧急服务及身边可信的人，"
              "远离危险环境，不编造电话。尊重当事人选择。", []),
@@ -42,7 +42,10 @@ def _match(keyword):
             continue
         result = conditions.compare(p, n)
         tier, reason = positioning.assess(p, n, result)
+        if tier in ("暂缓", "低优先级", "待补资料"):
+            continue
         candidates.append({"院校": n["school"], "通知": n["title"], "链接": n["url"], "年份": n.get("year"),
+                           "批次": n.get("stage"), "核验状态": result["status"],
                            "官方条件": n.get("conditions"), "比对": result["summary"], "建议": tier, "原因": reason})
     return sorted(candidates, key=lambda c: positioning.ORDER.index(c["建议"]))[:8]
 

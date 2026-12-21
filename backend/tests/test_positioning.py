@@ -23,3 +23,19 @@ def test_archive(monkeypatch):
         dict(url="https://fake.edu.cn.example.com/b", title="推免复试名单")])
     assert [s["url"] for s in pos.history(n)] == [
         "https://cs.pku.edu.cn/info/1022/3936.htm", "https://cs.pku.edu.cn/a"]
+
+
+def test_school_gate_uses_exact_notice():
+    from byq.services import conditions
+    profile = dict(undergrad_school="西南民族大学", rank=1, rank_total=100, major="计算机")
+    n = dict(school="测试大学", college="计算机学院", conditions=["专业排名前10%"],
+             raw_text="申请人须来自“双一流”建设高校。")
+    compared = conditions.compare(profile, n, verified=True)
+    assert compared["status"] == "不满足硬性条件"
+    assert pos.assess(profile, n, compared)[0] == "暂缓"
+    assert conditions.compare(dict(profile,undergrad_school="武汉大学"), n, True)["status"] == "符合硬性条件"
+    for text in ("双一流建设高校及学科的推免生优先考虑", "双一流高校学生优先", "须来自双一流高校或专业排名前5%"):
+        cmp = conditions.compare(profile, dict(n,raw_text=text), True)
+        assert cmp["status"] == "待核实"
+    assert conditions.compare(profile, dict(n,raw_text="不限双一流高校"), True)["status"] == "符合硬性条件"
+    assert conditions.compare(profile, dict(n,raw_text="",conditions=["学术素养良好"]),True)["status"] == "待核实"

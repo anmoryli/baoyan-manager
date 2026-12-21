@@ -5,7 +5,10 @@
 """
 from __future__ import annotations
 
+import json
 import math
+from functools import lru_cache
+from pathlib import Path
 import re
 from typing import Any
 
@@ -38,6 +41,28 @@ def _num(s: str | None) -> float | None:
         return None
 
 
+@lru_cache(maxsize=1)
+def _universities():
+    data = Path(__file__).resolve().parents[1] / "data"
+    official = json.loads((data / "double_first.json").read_text(encoding="utf8"))
+    schools = json.loads((data / "universities.json").read_text(encoding="utf8"))
+    return set(official["schools"]), {s["school"] for s in schools}, official["source"]
+
+
+def _origin_rule(text):
+    # 分句检查，学校自我介绍、优先条件和并列替代路径不作硬门槛。
+    for sentence in re.split(r"[。；;\n]", text):
+        clause = re.sub(r'[\s“”「」"]', '', sentence)
+        if "双一流" not in clause or re.search("不要求|不限|不限制|非双一流|不局限|不强制",clause):
+            continue
+        if not re.search(r"(?:须|应为|需为|仅限|只限|仅招|要求|来自|就读于|本科院校|本科就读|毕业于).{0,16}双一流|双一流(?:建设)?(?:高校|大学|院校).{0,12}(?:应届|本科生|学生|推免生|优先)",clause):
+            continue
+        if re.search("优先|鼓励|建议|原则上|一般|学科|专业建设|或|例外|放宽|破格|之一",clause):
+            return "origin_review"
+        return "double_first"
+    return None
+
+
 def parse_rules(text: str) -> list[dict]:
     rules: list[dict] = []
 
@@ -45,11 +70,16 @@ def parse_rules(text: str) -> list[dict]:
         if not any(r["type"] == kind and r["required"] == required for r in rules):
             rules.append({"type": kind, "required": required, "text": text.strip(), "label": label})
 
+    origin = _origin_rule(text)
+    if origin:
+        add(origin, True, "本科院校为双一流建设高校" if origin=="double_first" else "核对本科院校或学科的适用条件")
+    if origin == "origin_review":
+        return rules
     m = re.search(r"前\s*(\d+(?:\.\d+)?)\s*%", text)
     if m:
         add("rank_percent", float(m.group(1)), f"专业排名前 {m.group(1)}%")
     m = re.search(r"排名[^。；，]{0,10}?前?\s*(\d+)\s*名", text)
-    if m and not rules:
+    if m and not any(r["type"]=="rank_percent" for r in rules):
         add("rank", int(m.group(1)), f"专业排名前 {m.group(1)} 名")
     m = re.search(r"(?:英语)?四级[^。；，]{0,10}?(\d{3,4})\s*分?", text) or re.search(r"CET-?4[^0-9]{0,8}(\d{3,4})", text, re.I)
     if m:
@@ -95,6 +125,17 @@ def evaluate_rule(rule: dict, profile: dict) -> dict:
     t, req = rule["type"], rule["required"]
     actual: Any = None
     met: bool | None = None
+    if t in ("double_first", "origin_review"):
+        actual = (profile.get("undergrad_school") or "").strip() or None
+        listed, schools, source = _universities()
+        if t == "double_first" and actual:
+            normalized = actual.replace("(", "（").replace(")", "）")
+            if normalized in listed:
+                met = True
+            elif normalized in schools and normalized not in {"上海体育大学", "中国地质大学", "中国石油大学"}:
+                met = False
+        return dict(type=t, requirement=rule["label"], text=rule["text"], your_value=actual,
+                    met=met, reference=source, reference_title="教育部第二轮双一流建设高校名单")
     if t == "rank_percent":
         actual = profile_rank_percent(profile)
         met = None if actual is None else actual <= float(req)
@@ -119,6 +160,10 @@ def evaluate_rule(rule: dict, profile: dict) -> dict:
 def compare(profile: dict, notice: dict, verified: bool = False) -> dict:
     """返回 {hard_conditions, missing_evidence, status, summary}。"""
     conditions = notice.get("conditions") or []
+    conditions = [conditions] if isinstance(conditions,str) else list(conditions)
+    for sentence in re.split(r"[。；;\n]", notice.get("raw_text") or ""):
+        if _origin_rule(sentence) and sentence not in conditions:
+            conditions.append(sentence)
     seen: set[tuple] = set()
     hard: list[dict] = []
     for c in conditions:
@@ -143,15 +188,19 @@ def compare(profile: dict, notice: dict, verified: bool = False) -> dict:
     for h in hard:
         if h["met"] is False:
             missing.append(f"不满足：{h['requirement']}（你的情况：{h['your_value'] or '未填写'}）")
+        elif h["type"] == "origin_review":
+            missing.append("院校偏好或替代条件需按该批次原文核对")
+        elif h["type"] == "double_first" and h["met"] is None:
+            missing.append("请核对本科院校全称及教育部双一流名单")
         elif h["met"] is None:
             missing.append(f"缺少证据：档案中未填写「{h['requirement']}」对应的成绩或信息")
-    if not conditions:
+    if not hard:
         status = "待核实"
         missing.append("官网通知正文未提取到明确的申请条件，需人工核对原文")
+    elif verified and any(h["met"] is False for h in hard):
+        status = "不满足硬性条件"
     elif any(h["met"] is None for h in hard) or not verified:
         status = "待核实"
-    elif any(h["met"] is False for h in hard):
-        status = "不满足硬性条件"
     else:
         status = "符合硬性条件"
     met_n = sum(1 for h in hard if h["met"] is True)
