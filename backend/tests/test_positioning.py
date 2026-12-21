@@ -39,3 +39,20 @@ def test_school_gate_uses_exact_notice():
         assert cmp["status"] == "待核实"
     assert conditions.compare(profile, dict(n,raw_text="不限双一流高校"), True)["status"] == "符合硬性条件"
     assert conditions.compare(profile, dict(n,raw_text="",conditions=["学术素养良好"]),True)["status"] == "待核实"
+
+
+def test_unverified_recommendation_never_becomes_card(clean_db, monkeypatch):
+    from types import SimpleNamespace
+    from byq.services import agent
+
+    monkeypatch.setattr(agent.profile_extract, "profile", lambda: dict(
+        major="计算机", rank="1", rank_total="100", undergrad_school="西南民族大学"))
+    notice = dict(id=1, school="测试大学", college="计算机学院", program="计算机",
+                  title="接收推免", conditions=["专业排名前20%"], year=2099,
+                  apply_end="2099-09-30", stage="预推免", url="https://example.edu.cn/notice")
+    run = SimpleNamespace(facts=dict(compared={1:{}}, notices={1:notice}, verified={}))
+    assert not agent.build_recommendations(run, "模型声称符合条件")
+    run.facts["verified"][1] = dict(verified=True)
+    assert [x["school"] for x in agent.build_recommendations(run, "模型还提到另一所学校")] == ["测试大学"]
+    notice.update(raw_text="申请人须就读于双一流建设高校")
+    assert not agent.build_recommendations(run, "模型仍然推荐")
