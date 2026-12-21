@@ -737,3 +737,41 @@ function RecCard({ rec, onCreate }: { rec: Recommendation; onCreate: () => void 
 export function _unused() {
   return [CircleHelp, Loading, fileUrl]
 }
+
+// 旧记录保留定位卡片和建申请操作，发消息统一走智能体广场。
+export function AdvisorArchive(){
+  const [page,setPage]=useState(1)
+  const [rows,setRows]=useState<AiRun[]>([])
+  const [total,setTotal]=useState(0)
+  const [detail,setDetail]=useState<{run:AiRun,recommendations:Recommendation[]}>()
+  const nav=useNavigate(), toast=useToast()
+  const {refreshHome}=useApp()
+  useEffect(()=>{
+    let active=true
+    api('/api/ai/runs',{query:{page,limit:20}}).then(r=>{
+      if(active){setRows(r.items);setTotal(r.total)}
+    }).catch(e=>toast.push(e.message,'err'))
+    return ()=>{active=false}
+  },[page])
+  async function create(id:number){
+    try{
+      const r=await api('/api/ai/recommendations/'+id+'/create-application',{method:'POST'})
+      refreshHome()
+      nav('/applications/'+r.application.id)
+    }catch(e:any){toast.push(e.message,'err')}
+  }
+  return <div className="main-inner wide">
+    <div className="page-head"><button className="btn" onClick={()=>nav('/ai')}>返回智能体广场</button><h1>早期定位记录</h1></div>
+    {!rows.length&&<p>暂无早期记录</p>}
+    {rows.map(row=><div key={row.id} className="card">
+      <button className="btn ghost" onClick={()=>detail?.run.id===row.id?setDetail(undefined):
+        api('/api/ai/runs/'+row.id).then(setDetail).catch(e=>toast.push(e.message,'err'))}>{fmtDateTime(row.created_at)}　{row.question}</button>
+      {detail?.run.id===row.id&&<>
+        <div className="hub-answer">{detail.run.answer||detail.run.error||'这次对话没有留下回答'}</div>
+        {detail.recommendations.map(rec=><RecCard key={rec.id} rec={rec} onCreate={()=>create(rec.id)}/>)}
+      </>}
+    </div>)}
+    {total>20&&<div className="pl-row"><button className="btn" disabled={page===1} onClick={()=>setPage(page-1)}>上一页</button>
+      <button className="btn" disabled={page*20>=total} onClick={()=>setPage(page+1)}>下一页</button></div>}
+  </div>
+}
