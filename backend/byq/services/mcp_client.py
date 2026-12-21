@@ -4,14 +4,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
-import queue
+import asyncio
+import logging
 import re
 import threading
-import time
 import uuid
 from urllib.parse import urlsplit
 
-import requests
+import httpx
 
 from .. import config, db
 
@@ -31,7 +31,7 @@ def _address(url):
     return url
 
 
-def _read(response, rid, cancel, end):
+async def _read(response, rid):
     # SSE 服务在返回结果后可以保持连接。收到对应请求的结果就关流。
     kind = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
     if kind not in ("text/event-stream", "application/json"):
@@ -51,9 +51,7 @@ def _read(response, rid, cancel, end):
             raise ValueError("MCP 结果格式错误")
         return result["result"]
 
-    for chunk in response.iter_content(chunk_size=4096):
-        if cancel.is_set() or time.monotonic() >= end:
-            raise RuntimeError("MCP 操作已取消或超时")
+    async for chunk in response.aiter_bytes():
         size += len(chunk)
         if size > LIMIT:
             raise ValueError("MCP 响应超过 2 MB，请缩小查询范围")
@@ -80,83 +78,69 @@ def _read(response, rid, cancel, end):
     raise ValueError("MCP 服务没有返回匹配的请求结果")
 
 
-def _exchange(url, token, cancel, action, timeout=30):
-    """网络等待放在独立线程。主线程可即时响应取消，并通知对端停止当前工具。"""
-    out = queue.Queue()
-    stop = threading.Event()
-    end = time.monotonic() + timeout
+async def _exchange(url, token, cancel, action, timeout=30, on_send=None):
+    """取消时先关闭当前 HTTP 流，再给服务发取消通知，等清理完才结束本轮。"""
+    from .. import __version__
     headers = {"Accept": "application/json, text/event-stream"}
     if token:
         headers["Authorization"] = "Bearer " + token
-    active = {}
 
-    def rpc(method, params):
-        remaining = end - time.monotonic()
-        if stop.is_set() or cancel.is_set() or remaining <= 0:
-            raise RuntimeError("MCP 请求已停止")
+    async def rpc(method, params):
+        if cancel.is_set():
+            raise asyncio.CancelledError
         msg = {"jsonrpc": "2.0", "method": method, "params": params}
         rid = None
         if not method.startswith("notifications/"):
             rid = msg["id"] = uuid.uuid4().hex
-        active.update(method=method, rid=rid)
-        with session.post(url, headers=headers, json=msg, stream=True,
-                          timeout=(min(5, remaining), remaining), allow_redirects=False) as r:
-            if r.status_code not in (200, 202, 204):
-                raise ValueError(f"MCP 请求失败（HTTP {r.status_code}）")
-            if method == "initialize" and "Mcp-Session-Id" in r.headers:
-                headers["Mcp-Session-Id"] = r.headers["Mcp-Session-Id"]
-            if rid is not None:
-                return _read(r, rid, stop, end)
-
-    def worker():
+        if method == "tools/call" and on_send:
+            on_send()
         try:
-            with session:
-                init = rpc("initialize", {"protocolVersion": VERSIONS[0], "capabilities": {},
-                                         "clientInfo": {"name": "baoyan-manager", "version": __version__}})
-                version = init.get("protocolVersion")
-                if version not in VERSIONS or "tools" not in init.get("capabilities", {}):
-                    raise ValueError("MCP 协议版本不兼容，或服务未提供工具")
-                headers["MCP-Protocol-Version"] = version
-                rpc("notifications/initialized", {})
-                out.put(action(rpc))
-        except requests.Timeout:
-            out.put(RuntimeError("MCP 服务超时，请检查连接"))
-        except requests.RequestException:
-            out.put(ValueError("连接 MCP 服务失败，请核对地址和证书"))
-        except Exception as exc:
-            out.put(exc)
+            async with client.stream("POST", url, headers=headers, json=msg) as r:
+                if r.status_code not in (200, 202, 204):
+                    raise ValueError(f"MCP 请求失败（HTTP {r.status_code}）")
+                if method == "initialize" and "Mcp-Session-Id" in r.headers:
+                    headers["Mcp-Session-Id"] = r.headers["Mcp-Session-Id"]
+                if rid is not None:
+                    return await _read(r, rid)
+        except asyncio.CancelledError:
+            # 初始化不能取消，通知本身也没有请求编号。
+            if rid and method != "initialize":
+                notice = {"jsonrpc":"2.0", "method":"notifications/cancelled", "params":{"requestId":rid}}
+                try:
+                    async with asyncio.timeout(1):
+                        async with client.stream("POST", url, headers=headers, json=notice) as response:
+                            response.raise_for_status()
+                except (httpx.HTTPError, TimeoutError):
+                    logging.warning("MCP 服务未接收取消通知")
+            raise
 
-    def notify(request_id):
-        try:
-            with requests.Session() as sender:
-                sender.trust_env = False
-                with sender.post(url, headers=headers.copy(), json={"jsonrpc":"2.0",
-                                 "method":"notifications/cancelled","params":{"requestId":request_id}},
-                                 timeout=2, stream=True, allow_redirects=False):
-                    pass
-        except requests.RequestException:
-            import logging
-            logging.getLogger(__name__).warning("MCP 服务未接收取消通知")
+    async def execute():
+        init = await rpc("initialize", {"protocolVersion": VERSIONS[0], "capabilities": {},
+                         "clientInfo": {"name": "baoyan-manager", "version": __version__}})
+        version = init.get("protocolVersion")
+        if version not in VERSIONS or "tools" not in init.get("capabilities", {}):
+            raise ValueError("MCP 协议版本不兼容，或服务未提供工具")
+        headers["MCP-Protocol-Version"] = version
+        await rpc("notifications/initialized", {})
+        return await action(rpc)
 
-    from .. import __version__
-    if cancel.is_set():
-        raise RuntimeError("MCP 操作已取消")
-    session = requests.Session()
-    session.trust_env = False  # 不读取系统代理或 netrc 里的其他账户凭据。
-    threading.Thread(target=worker, daemon=True).start()
-    while not cancel.is_set() and time.monotonic() < end:
+    async with httpx.AsyncClient(trust_env=False, timeout=None) as client:
+        task = asyncio.create_task(execute())
         try:
-            result = out.get(timeout=0.05)
-        except queue.Empty:
-            continue
-        if isinstance(result, Exception):
-            raise result
-        if not cancel.is_set():
-            return result
-    stop.set()
-    if active.get("rid") and active["method"] != "initialize":
-        threading.Thread(target=notify, args=(active["rid"],), daemon=True).start()
-    raise RuntimeError("MCP 操作已取消" if cancel.is_set() else "MCP 操作超时")
+            async with asyncio.timeout(timeout):
+                while not cancel.is_set():
+                    if (await asyncio.wait([task], timeout=.04))[0]:
+                        if not cancel.is_set():
+                            return task.result()
+                raise RuntimeError("MCP 操作已取消")
+        except TimeoutError:
+            raise TimeoutError("MCP 操作超时") from None
+        except httpx.HTTPError:
+            raise ValueError("连接 MCP 服务失败，请核对地址和证书") from None
+        finally:
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 
 def _check(value, schema, path="参数", depth=0):
@@ -218,11 +202,11 @@ def _store(owner, entries):
     db.set_setting("mcp.servers."+str(owner), entries)
 
 
-def _discover(rpc):
+async def _discover(rpc):
     output = []
     cursor = None
     for _ in range(20):
-        result = rpc("tools/list", {"cursor":cursor} if cursor else {})
+        result = await rpc("tools/list", {"cursor":cursor} if cursor else {})
         if not isinstance(result.get("tools"),list):
             raise ValueError("MCP 工具清单格式错误")
         for item in result["tools"]:
@@ -269,7 +253,7 @@ def discover(owner, data):
         token=_token(owner,previous)
     if token and (not token.isascii() or not token.isprintable()):
         raise ValueError("访问令牌格式错误")
-    found=_exchange(url,token,threading.Event(),_discover,timeout=20)
+    found=asyncio.run(_exchange(url,token,threading.Event(),_discover,timeout=20))
     # 重新发现后重新勾选授权。标识包含签名，拒绝用旧的弹窗授权调用变更后的工具。
     generation=uuid.uuid4().hex
     for tool in found:
@@ -333,14 +317,18 @@ def preview(owner,name,arguments):
 
 
 def call(owner:str,name:str,arguments:dict,cancel:threading.Event)->str:
+    return asyncio.run(call_async(owner, name, arguments, cancel))
+
+
+async def call_async(owner, name, arguments, cancel, on_send=None):
     s,t=_resolve(owner,name,arguments)
-    def invoke(rpc):
+    async def invoke(rpc):
         _resolve(owner,name,arguments)
-        return rpc("tools/call",{"name":t["name"],"arguments":arguments})
-    result=_exchange(_address(s["url"]),_token(owner,s),cancel,invoke)
+        return await rpc("tools/call",{"name":t["name"],"arguments":arguments})
+    result=await _exchange(_address(s["url"]),_token(owner,s),cancel,invoke,on_send=on_send)
     if result.get("isError"):
         raise RuntimeError("MCP 工具执行失败，请检查输入与服务权限")
     # 仅把文本和结构化结果交回模型，避免二进制附件随对话上传。
     content=[item["text"] for item in result.get("content",[]) if item.get("type")=="text"]
     return json.dumps({"source":s["name"],"text":content,"data":result.get("structuredContent")},
-                      ensure_ascii=False)[:24000]
+                      ensure_ascii=False)
