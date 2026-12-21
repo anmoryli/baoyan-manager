@@ -1,11 +1,11 @@
-"""各智能体共用的本机只读工具。先给学生看调用结果，再决定要发给模型的内容。"""
+"""各智能体共用的本机只读工具。按智能体的职责读取资料。"""
 from .. import db
 from . import conditions, notices, positioning, profile_extract, study
 from .growth_advisor import PROMPT
 
 # 每个角色只能请求自己分工范围内的资料。心理支持不自动调阅个人档案。
 ROLES = {
-    "综合规划": ("结合时间和材料缺口安排保研任务，按轻重缓急排序。", ["计划与日程", "申请进展"]),
+    "综合规划": ("结合时间和材料缺口安排保研任务，按轻重缓急排序。计划里的每项任务单独一行，格式为 任务|标题|YYYY-MM-DD。", ["计划与日程", "申请进展"]),
     "保研定位": ("只分析提供的真实院校通知，区分学校要求、个人差距和建议。注明出处，禁止预测录取概率。", ["个人档案", "院校条件比对"]),
     "心理支持": ("提供温和的心理支持。先倾听，关注感受和当下需要，每次只问一个简短问题。"
              "不得诊断、开药或自称专业咨询师。若有迫在眉睫的伤害危险，先建议联系当地紧急服务及身边可信的人，"
@@ -47,8 +47,25 @@ def _match(keyword):
     return sorted(candidates, key=lambda c: positioning.ORDER.index(c["建议"]))[:8]
 
 
+def selected(user, key):
+    """从业务页跳转时只取当前账号的记录，排除附件、团队名单和联系方式。"""
+    import json
+    row = db.q1("SELECT title,data FROM growth_records WHERE owner=? AND id=? AND kind!='advice'",
+                (user, int(key)))
+    if not row:
+        raise ValueError("这条记录已失效，请回原页面重新选择")
+    data = json.loads(row["data"])
+    keys = ("term area budget hours due time until current target note type state year topic clause source "
+            "category score credit gpa place total scope track group level requirement notice deadline value policy weight mapping")
+    fields = {k: data[k] for k in keys.split() if isinstance(data.get(k), (str, float, int))}
+    for k in "研究问题 方法 结果 本周进展 下一步 审稿意见 服务内容 调研资料 工作内容 贡献 奖项 级别".split():
+        if (data.get("fields") or {}).get(k):
+            fields[k] = data["fields"][k]
+    return {"标题": row["title"], "详情": fields}
+
+
 def page_context(context):
-    """只摘取学生主动点「问 AI」的那条记录。材料正文也要在预览页核对。"""
+    """只摘取学生主动点「问 AI」的那条记录。"""
     from . import applications, materials
     if context.get("application_id"):
         app = applications.get_application(int(context["application_id"]))

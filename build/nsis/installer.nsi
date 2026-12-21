@@ -86,6 +86,7 @@ Section
   File "..\..\backend\byq\services\growth_import.py"
   File "..\..\backend\byq\services\growth_advisor.py"
   File "..\..\backend\byq\services\study.py"
+  File "..\..\backend\byq\services\transcript.py"
   File "..\..\backend\byq\services\national.py"
   File "..\..\backend\byq\services\desktop_catalog.py"
   File "..\..\backend\byq\services\recommended.py"
