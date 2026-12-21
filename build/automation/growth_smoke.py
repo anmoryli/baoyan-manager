@@ -40,7 +40,8 @@ with tempfile.TemporaryDirectory() as folder:
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         subprocess.run(["node", str(root / "build/automation/growth-smoke.cjs"), str(srv.server_port)], check=True)
-        assert len(calls) == 1 and "准备数学建模" in calls[0] and "测试科研" not in calls[0]
+        assert len(calls) == 2 and "准备数学建模" in calls[0] and "测试科研" not in calls[0]
+        assert "准备数学建模" not in calls[1]
     finally:
         srv.shutdown()
         db.close_all()
