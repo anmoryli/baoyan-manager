@@ -1,5 +1,9 @@
 """长期记忆由当前账号管理。检索在本机完成，模型只读取启用且命中的条目。"""
+import json
+import time
 import re
+from datetime import datetime, timezone
+from . import memory_index
 import unicodedata
 from contextlib import nullcontext
 
@@ -25,6 +29,111 @@ def init_db():
             PRIMARY KEY(owner, topic),
             FOREIGN KEY(memory_id) REFERENCES user_memories(id) ON DELETE SET NULL
         )""")
+
+        # 快照保留每次确认时的正文和有效区间。彻底删除条目会连带清除历史和证据。
+        conn.execute("""CREATE TABLE IF NOT EXISTS memory_versions(
+            version INTEGER PRIMARY KEY AUTOINCREMENT,
+            memory_id INTEGER NOT NULL REFERENCES user_memories(id) ON DELETE CASCADE,
+            valid_from TEXT NOT NULL, valid_to TEXT, successor INTEGER,
+            status TEXT NOT NULL, snapshot TEXT NOT NULL,
+            uses INTEGER NOT NULL DEFAULT 0, last_used TEXT
+        )""")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS memory_current ON memory_versions(memory_id) WHERE valid_to IS NULL")
+        conn.execute("CREATE INDEX IF NOT EXISTS memory_history ON memory_versions(memory_id,valid_from)")
+        conn.execute("""CREATE TABLE IF NOT EXISTS memory_ingested(
+            owner TEXT NOT NULL, turn TEXT NOT NULL, topic TEXT NOT NULL,
+            PRIMARY KEY(owner,turn,topic))""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS memory_metrics(
+            owner TEXT PRIMARY KEY, queries INTEGER DEFAULT 0, hits INTEGER DEFAULT 0)""")
+        for row in conn.execute("""SELECT owner,id FROM user_memories WHERE id NOT IN
+                                 (SELECT memory_id FROM memory_versions)""").fetchall():
+            _publish(conn, row["owner"], row["id"], initial=True)
+
+
+CAPACITY = 500
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _iso(value):
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc).isoformat(timespec="microseconds")
+    except (ValueError, AttributeError, OverflowError) as exc:
+        raise ValueError("请填写有效的日期时间") from exc
+
+
+def _publish(conn, owner, key, *, initial=False, **metadata):
+    item = _read(conn, owner, key)
+    previous = conn.execute("SELECT * FROM memory_versions WHERE memory_id=? AND valid_to IS NULL", (key,)).fetchone()
+    detail = dict(kind="手动", importance=.6, thread="", turnId="", quote="", parentId=None)
+    status = "active"
+    if previous:
+        last = json.loads(previous["snapshot"])
+        detail.update({k: last[k] for k in detail})
+        status = previous["status"]
+    status = metadata.pop("status", status)
+    detail.update(metadata)
+    item.update(detail)
+    item["protected"] = bool(item["pinned"] or item["kind"] in ("手动", "约束", "constraint", "deadline")
+                             or re.search(r"\d+[-年月./]\d+|\d+[%分名]|至少|必须|不得|截止|上限|下限|不超过|不低于|阈值", item["title"] + item["content"]))
+    stamp = _iso(item["updated_at"]) if initial else _now()
+    if previous:
+        conn.execute("UPDATE memory_versions SET valid_to=? WHERE version=?", (stamp,previous["version"]))
+    current = conn.execute("""INSERT INTO memory_versions(memory_id,valid_from,status,snapshot)
+                              VALUES(?,?,?,?)""", (key,stamp,status,db.jdumps(item))).lastrowid
+    if previous:
+        conn.execute("UPDATE memory_versions SET successor=? WHERE version=?", (current,previous["version"]))
+    return _version(conn.execute("SELECT * FROM memory_versions WHERE version=?", (current,)).fetchone())
+
+
+def _version(row, *, usage=False, historical=False):
+    result = json.loads(row["snapshot"])
+    closed = row["valid_to"] and not historical
+    result.update(versionId=row["version"], validFrom=row["valid_from"], validTo=row["valid_to"],
+                  supersededBy=row["successor"], status="superseded" if closed else row["status"])
+    if usage:
+        result.update(accessCount=row["uses"], lastAccess=row["last_used"])
+    return result
+
+
+def _current(conn, key):
+    return _version(conn.execute("SELECT * FROM memory_versions WHERE memory_id=? AND valid_to IS NULL", (key,)).fetchone())
+
+
+def _change_status(conn, owner, key, status):
+    conn.execute("UPDATE user_memories SET revision=revision+1,updated_at=? WHERE owner=? AND id=?",
+                 (db.now_iso(),owner,key))
+    return _publish(conn, owner, key, status=status)
+
+
+def _resolve(conn, owner, item, decision):
+    if item["status"] != "conflicted" or decision not in ("accept", "reject"):
+        raise ValueError("请核对冲突记录")
+    parent = item["parentId"]
+    if decision == "reject":
+        conn.execute("DELETE FROM user_memories WHERE id=? AND owner=?", (item["id"], owner))
+        return _current(conn, parent)
+    old = _read(conn, owner, parent)
+    if old["revision"] != item["parentRevision"] or _current(conn,parent)["status"] != "active":
+        raise RuntimeError("原记录已变更，请重新核对")
+    conn.execute("""UPDATE user_memories SET content=?,source=?,revision=revision+1,updated_at=?
+                    WHERE owner=? AND id=?""", (item["content"],item["source"],db.now_iso(),owner,parent))
+    detail = {k:item[k] for k in ("kind","importance","thread","turnId","quote")}
+    conn.execute("DELETE FROM user_memories WHERE id=? AND owner=?", (item["id"],owner))
+    return _publish(conn, owner, parent, **detail)
+
+
+def _archive_excess(conn, owner):
+    rows = search(owner, usage=True)
+    if len(rows) <= CAPACITY:
+        return
+    now = time.time()
+    eligible = [row for row in rows if not row["protected"]]
+    eligible.sort(key=lambda r: memory_index.eviction(r, now), reverse=True)
+    for row in eligible[:len(rows)-CAPACITY]:
+        _change_status(conn, owner, row["id"], "archived")
 
 
 def _text(value, label, limit):
@@ -66,7 +175,7 @@ def remember(owner: str, title: str, content: str, source: str):
         key = conn.execute("""INSERT INTO user_memories
             (owner,title,content,source,enabled,sensitive,updated_at) VALUES(?,?,?,?,?,?,?)""",
             (owner, title, content, source, not private, private, db.now_iso())).lastrowid
-        return _read(conn, owner, key)
+        return _publish(conn, owner, key)
 
 
 def update(owner, key, data):
@@ -75,6 +184,15 @@ def update(owner, key, data):
         revision = data.get("revision")
         if type(revision) is not int or revision != old["revision"]:
             raise RuntimeError("记忆已更新，请刷新后核对")
+        current = _current(conn, key)
+        if "resolve" in data:
+            return _resolve(conn, owner, current, data["resolve"])
+        if current["status"] == "conflicted":
+            raise ValueError("请先确认或拒绝冲突记录")
+        if "archived" in data:
+            if type(data["archived"]) is not bool:
+                raise ValueError("请选择归档或恢复")
+            return _change_status(conn, owner, key, "archived" if data["archived"] else "active")
         title = _text(data.get("title", old["title"]), "标题", 100)
         content = _text(data.get("content", old["content"]), "正文", 2000)
         pinned = data.get("pinned", old["pinned"])
@@ -93,26 +211,67 @@ def update(owner, key, data):
         conn.execute("""UPDATE user_memories SET title=?,content=?,pinned=?,enabled=?,sensitive=?,
                      updated_at=?,revision=revision+1 WHERE owner=? AND id=?""",
                      (title, content, pinned, enabled, sensitive, db.now_iso(), owner, key))
-        return _read(conn, owner, key)
+        if changed:
+            return _publish(conn, owner, key, kind="手动", quote="", thread="", turnId="")
+        return _publish(conn, owner, key)
+
+
+def _erase(conn, owner, key):
+    item = _current(conn, key)
+    if item["status"] != "conflicted":
+        # 清除同一条目的所有候选证据，只保留禁止自动重建的主题。
+        conn.execute("INSERT OR IGNORE INTO memory_topics VALUES(?,?,NULL)", (owner,item["title"]))
+        for candidate in search(owner, status="conflicted"):
+            if candidate["parentId"] == key:
+                conn.execute("DELETE FROM user_memories WHERE owner=? AND id=?", (owner,candidate["id"]))
+    conn.execute("DELETE FROM user_memories WHERE owner=? AND id=?", (owner,key))
 
 
 def remove(owner, key, revision):
     with db.tx() as conn:
-        row = conn.execute("SELECT title FROM user_memories WHERE owner=? AND id=?", (owner,key)).fetchone()
-        if row and row["title"] in _TOPICS:
-            conn.execute("INSERT OR IGNORE INTO memory_topics VALUES(?,?,NULL)", (owner,row["title"]))
-        if type(revision) is not int or not conn.execute(
-            "DELETE FROM user_memories WHERE owner=? AND id=? AND revision=?", (owner, key, revision)
-        ).rowcount:
+        row = conn.execute("SELECT revision FROM user_memories WHERE owner=? AND id=?", (owner,key)).fetchone()
+        if type(revision) is not int or not row or row["revision"] != revision:
             raise RuntimeError("记忆已变更，请刷新后核对")
+        _erase(conn, owner, key)
 
 
-def search(owner, query="", enabled_only=False):
-    where = " AND enabled=1" if enabled_only else ""
-    rows = db.q(f"""SELECT {_COLUMNS} FROM user_memories WHERE owner=?{where}
-                    ORDER BY pinned DESC, updated_at DESC, id DESC""", (owner,))
+def search(owner, query="", enabled_only=False, *, status="active", as_of=None, usage=False):
+    if status not in ("all", "active", "superseded", "conflicted", "archived"):
+        raise ValueError("请选择记忆状态")
+    where = ["m.owner=?"]
+    args = [owner]
+    if enabled_only:
+        # 当前已停用或归档的条目，即使查旧日期也不提供给模型。
+        where.append("m.enabled=1 AND c.status='active'")
+    if as_of:
+        stamp = _iso(as_of)
+        where.append("v.valid_from<=? AND (v.valid_to IS NULL OR v.valid_to>?)")
+        args.extend((stamp,stamp))
+    elif status != "all":
+        where.append("v.valid_to IS NOT NULL" if status == "superseded" else "v.valid_to IS NULL")
+    if status != "all" and (as_of or status != "superseded"):
+        where.append("v.status=?")
+        args.append(status)
+    rows = db.q(f"""SELECT v.* FROM user_memories m JOIN memory_versions v ON m.id=v.memory_id
+                  JOIN memory_versions c ON c.memory_id=m.id AND c.valid_to IS NULL
+                  WHERE {' AND '.join(where)} ORDER BY m.pinned DESC,v.version DESC""", args)
     q = _normalize(query.strip())
-    return [_item(r) for r in rows if not q or any(q in _normalize(r[k]) for k in ("title", "content", "source"))]
+    result = []
+    for row in rows:
+        item = _version(row, usage=usage, historical=bool(as_of))
+        if enabled_only and not item["enabled"]:
+            continue
+        if not q or any(q in _normalize(item[k]) for k in ("title", "content", "source")):
+            result.append(item)
+    return result
+
+
+def metrics(owner):
+    counts = dict(active=0, archived=0, superseded=0, conflicted=0)
+    for item in search(owner, status="all"):
+        counts[item["status"]] += 1
+    return {**counts, **(db.q1("SELECT queries,hits FROM memory_metrics WHERE owner=?", (owner,))
+                         or dict(queries=0,hits=0))}
 
 
 def _tokens(text):
@@ -193,40 +352,100 @@ def _facts(question):
     return changes
 
 
-def learn(owner: str, question: str, role: str, turn_id: str, *, connection=None):
-    """同主题只更新对应自动记忆。手工条目、已停用项和已删除主题由本人控制。"""
+def _save(conn, owner, role, turn, thread, title, value, *, explicit=False, correction=False,
+          kind="事实", importance=.6, quote=""):
+    # 一轮同主题只处理一次，重试不能把已撤销的内容重新写回来。
+    if not conn.execute("INSERT OR IGNORE INTO memory_ingested VALUES(?,?,?)", (owner,turn,title)).rowcount:
+        return None
+    topic = conn.execute("SELECT memory_id FROM memory_topics WHERE owner=? AND topic=?", (owner,title)).fetchone()
+    key = topic[0] if topic else None
+    current = _current(conn,key) if key else None
+    if value is None:
+        if current:
+            _erase(conn,owner,key)
+        conn.execute("INSERT OR IGNORE INTO memory_topics VALUES(?,?,NULL)", (owner,title))
+        return None
+    if topic and not key and not explicit:
+        return None
+    if current and (current["status"] != "active" or not current["enabled"] or current["content"] == value):
+        return None
+    if not current and conn.execute("SELECT 1 FROM user_memories WHERE owner=? AND title=?", (owner,title)).fetchone():
+        return None
+    source = f"自动提取 · {role} · {turn}"
+    metadata = dict(turnId=turn,thread=thread or "",quote=quote,kind=kind,importance=importance)
+    if current and correction:
+        conn.execute("""UPDATE user_memories SET content=?,source=?,updated_at=?,revision=revision+1
+                        WHERE owner=? AND id=?""", (value,source,db.now_iso(),owner,key))
+        return _publish(conn, owner, key, **metadata)
+    if current:
+        for other in search(owner, status="conflicted"):
+            if other["parentId"] == key and other["content"] == value:
+                return None
+        metadata.update(parentId=key,parentRevision=current["revision"],status="conflicted")
+    new_key = conn.execute("""INSERT INTO user_memories(owner,title,content,source,enabled,sensitive,updated_at)
+                              VALUES(?,?,?,?,?,0,?)""", (owner,title,value,source,not current,db.now_iso())).lastrowid
+    if not current:
+        conn.execute("INSERT OR REPLACE INTO memory_topics VALUES(?,?,?)", (owner,title,new_key))
+    return _publish(conn,owner,new_key,**metadata)
+
+
+def learn(owner: str, question: str, role: str, turn_id: str, *, connection=None, thread=""):
+    """明确的更正直接替换，其余矛盾进入确认队列。"""
     if not owner or not turn_id or _private("", "", role):
         return []
     changes = _facts(question)
-    result = []
+    forget = re.search(r"(?:忘掉|忘记|删除|清除)(?:我的|我)?([^，。！？,!?]{2,60})", question)
+    if forget and not _private("",question,""):
+        topic = forget.group(1).removesuffix("的记忆")
+        if db.q1("SELECT 1 FROM memory_topics WHERE owner=? AND topic=?", (owner,topic)):
+            changes[topic] = None
     if not changes:
-        return result
+        return []
+    result = []
     with (nullcontext(connection) if connection is not None else db.tx()) as conn:
         for title, change in changes.items():
-            topic = conn.execute("SELECT memory_id FROM memory_topics WHERE owner=? AND topic=?", (owner,title)).fetchone()
-            key = topic[0] if topic else None
-            old = _read(conn, owner, key) if key else None
-            if change is None:
-                if old:
-                    conn.execute("DELETE FROM user_memories WHERE id=? AND owner=?", (key,owner))
-                conn.execute("INSERT OR IGNORE INTO memory_topics VALUES(?,?,NULL)", (owner,title))
+            value, explicit = change or (None,False)
+            quote = next((s.strip() for s in re.split("[，,。;；!！\n]", question) if value and value in unicodedata.normalize("NFKC",s)), "")
+            item = _save(conn,owner,role,turn_id,thread,title,value,explicit=explicit,quote=quote,
+                         correction=bool(re.search("更正|改为|改成|更新为|变为|调整到|现在|目前|变成|已经",quote)),
+                         kind="偏好" if "偏好" in title else "目标" if "目标" in title else "事实")
+            if item:
+                result.append(item)
+        _archive_excess(conn,owner)
+    return result
+
+
+def ingest(owner, question, role, turn_id, thread, facts):
+    """只接收能在本人本轮发言中核对的证据。模型输出不能自行声明授权。"""
+    if not owner or not turn_id or not isinstance(facts,list) or not isinstance(question,str):
+        return []
+    if _private("",question,role) or _BLOCK.search(question) or re.search("忘记|忘掉|删除|清除|不要记",question):
+        return []
+    result = []
+    with db.tx() as conn:
+        for fact in facts[:12]:
+            if not isinstance(fact,dict):
                 continue
-            value, explicit = change
-            if topic and not key and not explicit:
+            title, value, quote, kind = (fact.get(k) or "" for k in ("title","content","quote","kind"))
+            if not all(isinstance(v,str) for v in (title,value,quote,kind)):
                 continue
-            if old and (not old["enabled"] or old["title"] != title or old["content"] == value):
+            title, value = title.strip(), value.strip()
+            if not (0 < len(title) <= 100 and 0 < len(value) <= 500 and len(quote)<=600 and len(kind)<=32):
                 continue
-            if not old and conn.execute("SELECT 1 FROM user_memories WHERE owner=? AND title=?", (owner,title)).fetchone():
+            explicit = fact.get("explicit") is True and bool(re.search("记住|记下|记得|记一下|长期保存",question))
+            if not quote.strip() or quote not in question or (not explicit and value not in quote):
                 continue
-            source = f"自动提取 · {role} · {turn_id}"
-            if old:
-                conn.execute("""UPDATE user_memories SET content=?,source=?,updated_at=?,revision=revision+1
-                              WHERE owner=? AND id=?""", (value,source,db.now_iso(),owner,key))
-            else:
-                key = conn.execute("INSERT INTO user_memories(owner,title,content,source,enabled,sensitive,updated_at) VALUES(?,?,?,?,1,0,?)",
-                                   (owner,title,value,source,db.now_iso())).lastrowid
-                conn.execute("INSERT OR REPLACE INTO memory_topics VALUES(?,?,?)", (owner,title,key))
-            result.append(_read(conn,owner,key))
+            if _private(title,value,kind) or _BLOCK.search(title+value+kind):
+                continue
+            weight = fact.get("importance",.6)
+            if not isinstance(weight,(float,int)) or not 0 <= weight <= 1:
+                weight = .6
+            item = _save(conn,owner,role,turn_id,thread,title,value,explicit=explicit,quote=quote,
+                         correction=fact.get("correction") is True,kind=kind or "事实",importance=weight)
+            if item:
+                result.append(item)
+        if result:
+            _archive_excess(conn,owner)
     return result
 
 
@@ -234,22 +453,19 @@ def _themes(text):
     return {k for k, pattern in _RELATED.items() if re.search(pattern, text, re.I)}
 
 
-def recall(owner: str, query: str) -> list[dict]:
-    """检索时优先置顶和直接命中，再按学业、定位等主题补齐同义问法。"""
-    tokens = _tokens(query)
-    themes = _themes(query)
+def recall(owner: str, query: str, as_of=None, limit=6) -> list[dict]:
     changed = _facts(query)
-    ranked = []
-    for row in search(owner, enabled_only=True):
-        title, content = row["title"], row["content"]
-        if title in changed:
-            continue
-        score = 3 * len(tokens & _tokens(title)) + len(tokens & _tokens(content))
-        if not row["sensitive"]:
-            score += 2 * len(themes & _themes(title + " " + content))
-            if title == "回答偏好":
-                score += 3
-        if row["pinned"] or score:
-            ranked.append((row["pinned"], score, row))
-    ranked.sort(key=lambda item: item[:2], reverse=True)
-    return [item[2] for item in ranked[:6]]
+    with db.tx() as conn:
+        rows = [r for r in search(owner, enabled_only=True, as_of=as_of, usage=True) if r["title"] not in changed]
+        selected = memory_index.rank(rows, query, _tokens, _themes, time.time())[:max(0,min(limit,50))]
+        stamp = _now()
+        conn.executemany("UPDATE memory_versions SET uses=uses+1,last_used=? WHERE version=?",
+                         [(stamp,row["versionId"]) for row in selected])
+        conn.execute("""INSERT INTO memory_metrics(owner,queries,hits) VALUES(?,1,?)
+                        ON CONFLICT(owner) DO UPDATE SET queries=queries+1,hits=hits+excluded.hits""",
+                     (owner,bool(selected)))
+    # 访问统计由管理页单独展示，不作为模型输入的一部分。
+    for item in selected:
+        item.pop("accessCount")
+        item.pop("lastAccess")
+    return selected

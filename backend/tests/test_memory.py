@@ -1,4 +1,4 @@
-﻿"""长期记忆要能隔离账号、撤回引用、追溯来源。"""
+"""长期记忆要能隔离账号、撤回引用、追溯来源。"""
 import pytest
 from flask import Flask
 from byq import db
@@ -83,3 +83,19 @@ def test_skip_private_and_uncertain_facts(memories):
     memory.update(owner, row["id"], dict(revision=1, content="3.6", confirmed=True))
     assert not memory.learn(owner, "绩点3.7", "定位", "t4")
     assert memory.recall(owner, "GPA")[0]["content"] == "3.6"
+
+
+def test_conflict_history_and_evidence(memories):
+    owner = "memory-test-a"
+    original, = memory.learn(owner, "目标绩点3.7", "学业", "first", thread="source")
+    pending, = memory.learn(owner, "目标绩点3.9", "学业", "second", thread="source")
+    assert pending["status"] == "conflicted"
+    assert memory.recall(owner, "绩点")[0]["content"] == "3.7"
+    current = memory.update(owner, pending["id"], dict(resolve="accept", revision=pending["revision"]))
+    assert current["content"] == "3.9" and current["turnId"] == "second"
+    assert memory.search(owner, as_of=original["validFrom"])[0]["content"] == "3.7"
+    # 模型给出的原文和事实都要对得上。
+    fake = dict(title="城市偏好", content="杭州", quote="我喜欢上海")
+    assert not memory.ingest(owner, "我喜欢上海", "学业", "third", "source", [fake])
+    assert not memory.ingest(owner, "请记住我的偏好", "学业", "fourth", "source",
+                             [dict(fake, explicit=True, quote="")])

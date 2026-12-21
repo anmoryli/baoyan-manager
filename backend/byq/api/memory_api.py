@@ -10,7 +10,15 @@ bp = make_blueprint("memory", "/api/memory")
 @bp.get("")
 @handle_errors
 def listing():
-    return ok(items=memory.search(growth.owner(), request.args.get("q", "")))
+    return ok(items=memory.search(growth.owner(), request.args.get("q", ""),
+                                  status=request.args.get("status", "active"),
+                                  as_of=request.args.get("asOf"), usage="status" in request.args))
+
+
+@bp.get("/metrics")
+@handle_errors
+def metrics():
+    return ok(metrics=memory.metrics(growth.owner()))
 
 
 @bp.post("")
