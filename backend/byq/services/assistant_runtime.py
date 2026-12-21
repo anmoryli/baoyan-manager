@@ -8,6 +8,7 @@ import uuid
 from datetime import date
 
 from .. import db
+from . import assistant_workflow
 from . import assistant_context, assistant_writer, assistant_stream, assistant_tools, mcp_client, memory, model_profiles
 
 _live = {}
@@ -53,6 +54,7 @@ def repair(state, trace):
 
 def unpack(row):
     state = json.loads(row.pop("runtime"))
+    row["workflow"] = state.get("workflow")
     for key, default in (("next_id",""), ("metrics",{}), ("steered",[]), ("queued",{"steer":[], "followup":[]})):
         row[key] = state.get(key, default)
     return row
@@ -93,6 +95,8 @@ def prepare(user, data, *, direct=False):
         turns = history(user, thread)
         if not turns or turns[-1]["role"] != role:
             raise ValueError("切换智能体后请新开对话")
+        # 本机任务含材料名和档案信息，后续普通聊天也不发给模型。
+        turns = [t for t in turns if not t.get("workflow")]
     sources = []
     external = role not in ("心理支持", "成长助手")
     if direct and external and data.get("select"):
@@ -134,7 +138,10 @@ def prepare(user, data, *, direct=False):
 
 
 class Turn:
-    def __init__(self, user, data, cfg, tools):
+    def __init__(self, user, data, cfg, tools, local_task=None, uploads=None):
+        self.local_task = local_task
+        self.uploads = uploads
+        self.extra_files = uploads.paths if uploads else []
         self.user = user
         self.id = uuid.uuid4().hex
         self.thread = data.get("thread") or self.id
@@ -151,6 +158,9 @@ class Turn:
         self.metrics = dict(cancel_requested=0, ack=0, latency_ms=0, orphan_tool_calls=0,
                             steer_enqueued=0, injected=0, canceled_turns=0, post_cancel_errors=0)
         self.state = dict(queued=self.queued, steered=self.steered, calls=[], metrics=self.metrics)
+        if local_task:
+            self.state["workflow"] = dict(kind=local_task["kind"], sources=[], warnings=[])
+            self.state["task"] = local_task
         self.sealed = False
         self.stop_at = None
         self.cancel = threading.Event()
@@ -271,7 +281,11 @@ class Turn:
     def run(self):
         status, error = "done", ""
         try:
-            asyncio.run(self.generate())
+            if self.local_task:
+                self.answer = assistant_workflow.run(self)
+                self.check()
+            else:
+                asyncio.run(self.generate())
         except asyncio.CancelledError:
             status = "cancelled"
         except Exception as exc:
@@ -281,9 +295,13 @@ class Turn:
             status = "failed"
             error = str(exc)[:200] if type(exc) in (RuntimeError, ValueError, PermissionError) else "模型连接或响应异常，请检查服务与模型配置"
         finally:
+            if self.uploads:
+                self.uploads.cleanup()
             with _lock:
                 if self.cancel.is_set():
                     status, error = "cancelled", ""
+                if self.local_task and status != "done":
+                    self.state["workflow"].pop("pdf", None)
                 repair(self.state, self.trace)
                 if self.stop_at is not None:
                     self.metrics.update(ack=1, canceled_turns=1,
@@ -296,7 +314,7 @@ class Turn:
                     try:
                         next_turn = start(self.user, dict(direct=True, role=self.role, thread=self.thread,
                                           profile=self.profile, question="\n".join(self.queued["followup"])),
-                                          expected=self.cfg)
+                                          expected=self.cfg if not self.local_task else None)
                         self.state["next_id"] = next_turn["id"]
                         self.queued["followup"].clear()
                     except Exception:
@@ -306,9 +324,27 @@ class Turn:
                                (db.jdumps(self.state), db.jdumps(self.trace), self.id))
 
 
-def start(user, data, expected=None):
+def start(user, data, expected=None, uploads=None):
     direct = data.get("direct") is True
+    local_task = None
     if direct:
+        question = data.get("question")
+        if not isinstance(question,str) or not 0 < len(question.strip()) <= 24000 or not isinstance(data.get("role"),str):
+            raise ValueError("请选择智能体并填写 1 到 24000 字的问题")
+        thread = data.get("thread") or ""
+        if not isinstance(thread,str):
+            raise ValueError("请核对会话编号")
+        previous = db.q1("SELECT runtime FROM assistant_turns WHERE owner=? AND thread=? AND status='done' ORDER BY rowid DESC LIMIT 1",
+                         (user,thread)) if thread else None
+        task = json.loads(previous["runtime"]).get("task") if previous else None
+        local_task = assistant_workflow.route(question,data["role"],task,bool(uploads))
+    if uploads and (not local_task or local_task["kind"]!="bundle" or data["role"] not in ("综合规划","申请与面试")):
+        raise PermissionError("本次文件只可用于综合规划或申请与面试中的材料整理")
+    if local_task:
+        # 只取本人提出的问题，不接收请求里伪造的路径、工具、院校条件或导出状态。
+        data = dict(role=data["role"],question=question.strip(),text=question.strip(),thread=thread,
+                    direct=True,model="本机任务",destination="")
+    elif direct:
         # 由后端重新组装模型输入，忽略请求里伪造的工具权限、正文和来源。
         data = dict(prepare(user, data, direct=True), direct=True)
     elif data.get("consent") is not True:
@@ -323,8 +359,8 @@ def start(user, data, expected=None):
         turns = history(user, data["thread"])
         if not turns or turns[-1]["role"] != data["role"]:
             raise PermissionError("会话与当前账号或智能体不匹配")
-    cfg = _model(user, data.get("profile", ""))
-    if expected and (expected["base_url"], expected["model"]) != (cfg["base_url"], cfg["model"]):
+    cfg = dict(base_url="",model="本机任务") if local_task else _model(user, data.get("profile", ""))
+    if not local_task and expected and (expected["base_url"], expected["model"]) != (cfg["base_url"], cfg["model"]):
         raise RuntimeError("模型配置已变化")
     if (cfg["base_url"], cfg["model"]) != (data.get("destination"), data.get("model")):
         raise RuntimeError("模型配置已变化，请重新预览")
@@ -337,21 +373,21 @@ def start(user, data, expected=None):
         tools = [t for t in mcp_client.tools(user) if t["function"]["name"] in names]
         if len(tools) != len(names):
             raise RuntimeError("工具权限有变化，请重新预览")
-    turn = Turn(user, data, cfg, tools)
+    turn = Turn(user, data, cfg, tools, local_task, uploads)
     with _lock:
         if any(t.user == user for t in _live.values()):
             raise RuntimeError("当前账号有回答正在生成，请先停止或等待结束")
         # 消息和它带来的长期记忆一起落库，只从学生输入中提取。
         with db.tx() as conn:
-            conn.execute("""INSERT INTO assistant_turns(id,owner,thread,role,question,model,status,trace,created_at)
-                      VALUES(?,?,?,?,?,?,'running',?,?)""",
+            conn.execute("""INSERT INTO assistant_turns(id,owner,thread,role,question,model,status,trace,created_at,runtime)
+                      VALUES(?,?,?,?,?,?,'running',?,?,?)""",
                    (turn.id, user, turn.thread, turn.role, data.get("question") or turn.text, cfg["model"],
-                    db.jdumps(turn.trace), db.now_iso()))
-            if assistant_writer.enabled(turn):
+                    db.jdumps(turn.trace), db.now_iso(), db.jdumps(turn.state)))
+            if not local_task and assistant_writer.enabled(turn):
                 turn.learned = memory.learn(user, data["question"], turn.role, turn.id, connection=conn, thread=turn.thread)
         _live[turn.id] = turn
         threading.Thread(target=turn.run, daemon=True, name="assistant-" + turn.id[:8]).start()
-    return {"id": turn.id, "thread": turn.thread}
+    return {"id": turn.id, "thread": turn.thread,"workflow":turn.state.get("workflow")}
 
 
 def detail(user, key):
@@ -387,6 +423,8 @@ def control(user, key, data):
                 raise RuntimeError("本轮正在收尾，请稍后发送")
             mode = "steer" if "steer" in data else "followup"
             value = data[mode]
+            if turn.local_task and mode == "steer":
+                mode = "followup"
             if not isinstance(value, str) or not value.strip():
                 raise ValueError("请输入补充内容")
             if len("\n".join([*turn.steered, *turn.queued[mode], value])) > 24000:

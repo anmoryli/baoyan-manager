@@ -432,7 +432,7 @@ def ingest(owner, question, role, turn_id, thread, facts):
             title, value = title.strip(), value.strip()
             if not (0 < len(title) <= 100 and 0 < len(value) <= 500 and len(quote)<=600 and len(kind)<=32):
                 continue
-            explicit = fact.get("explicit") is True and bool(re.search("记住|记下|记得|记一下|长期保存",question))
+            explicit = fact.get("explicit") is True and bool(re.search("记住|记下|记得|记一下|长期保存|写进长期记忆|写入长期记忆|加入长期记忆",question))
             if not quote.strip() or quote not in question or (not explicit and value not in quote):
                 continue
             if _private(title,value,kind) or _BLOCK.search(title+value+kind):

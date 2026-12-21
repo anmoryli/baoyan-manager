@@ -10,6 +10,7 @@ from .notices import PROVINCES
 FIELD_LABELS = {
     "name": "姓名",
     "undergrad_school": "本科院校",
+    "undergrad_college": "本科院系",
     "major": "本科专业",
     "grade": "年级",
     "grad_year": "毕业届别",
