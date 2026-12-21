@@ -79,3 +79,14 @@ def test_restore_growth_and_original(client, clean_db, tmp_path):
     assert result["pre_restore_backup"]
     assert client.get("/api/growth").get_json()["items"] == saved
     assert original.read_text(encoding="utf8") == "示例条款"
+
+
+def test_advice_reused_across_windows(client, clean_db):
+    # 同一个回答只能创建一份计划，其他账号的记录互相独立。
+    from byq import db
+    body = {"items": [{"kind": "advice", "title": "周计划", "data": {"turnId": "turn-1"}}]}
+    db.set_setting("ops_user_id", "student-a")
+    assert client.post("/api/growth", json=body).status_code == 200
+    assert client.post("/api/growth", json=body).status_code == 400
+    db.set_setting("ops_user_id", "student-b")
+    assert client.post("/api/growth", json=body).status_code == 200

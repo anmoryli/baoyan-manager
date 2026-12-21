@@ -64,6 +64,11 @@ def save_batch(items):
             raw = json.dumps(data, ensure_ascii=False, allow_nan=False)
             key, rev = item.get("id"), item.get("revision")
             if key is None:
+                # 两个窗口同时采纳同一条回答时，在写入事务内拦住第二次创建。
+                if kind == "advice" and data.get("turnId") and conn.execute(
+                    "SELECT 1 FROM growth_records WHERE owner=? AND kind='advice' AND json_extract(data,'$.turnId')=?",
+                    (user, data["turnId"])).fetchone():
+                    raise ValueError("这条回答已生成计划，请重新打开对话查看")
                 key = conn.execute(
                     "INSERT INTO growth_records(owner,kind,title,data,updated_at) VALUES(?,?,?,?,?)",
                     (user, kind, title, raw, stamp)).lastrowid
