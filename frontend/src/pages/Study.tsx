@@ -14,7 +14,7 @@ const course = {name:'课程名称', term:'学期', code:'课程代码', categor
 const fields: Record<string,Record<string,string>> = {
   course, candidate:course,
   rank:{tie:'并列名次口径',scope:'范围', date:'统计日期', place:'官方名次', total:'总人数', source:'官方依据'},
-  studyRule:{policy:'政策原文与依据', scale:'满绩点', mapping:'分数下限=绩点，逗号分隔', repeat:'重修处理', pass:'及格线', graduate:'毕业所需学分', target:'目标绩点', remaining:'剩余计绩学分', scope:'排名范围', batch:'申报批次', basis:'学业分来源',weight:'学业权重 %',bonusWeight:'加分权重 %',rounding:'保留两位小数', caps:'类别=上限，逗号分隔', cap:'总加分上限', stack:'同一作品', official:'校方最终综合分', conclusion:'校方资格结论'},
+  studyRule:{policy:'政策原文与依据', scale:'满绩点', mapping:'分数下限或等级=绩点，逗号分隔', repeat:'重修处理', pass:'及格线', graduate:'毕业所需学分', target:'目标绩点', remaining:'剩余计绩学分', scope:'排名范围', batch:'申报批次', basis:'学业分来源',weight:'学业权重 %',bonusWeight:'加分权重 %',rounding:'保留两位小数', caps:'类别=上限，逗号分隔', cap:'总加分上限', stack:'同一作品', official:'校方最终综合分', conclusion:'校方资格结论'},
   threshold:{name:'条件名称', metric:'数据来源', op:'比较方式', target:'要求值', current:'手填当前值', group:'任选组名（空为必选）', exception:'已获豁免的依据', source:'条款与证明', deadline:'补齐期限'},
   claim:{name:'成果名称', batch:'申报批次', category:'类别', certificate:'证书编号', work:'同一作品标识', state:'认定状态', value:'核准实分或预估基础分', level:'奖级系数', author:'署名系数', role:'角色系数', source:'证明材料', reason:'审核意见与凭据'},
   studySnapshot:{name:'方案名称',date:'统计日期'}
@@ -26,7 +26,7 @@ const choices: Record<string,string[]> = {
   state:['草稿','提交','退回','补交','核准','驳回','复核','假设']
 }
 const hints:Record<string,string> = {
-  course:'成绩可用换算表，教务处提供的绩点优先。通过制填“通过”，重修沿用课程代码并递增修读次数。',
+  course:'成绩可用换算表，教务处提供的绩点优先。等级按原文填，换算表可填写 A=4，具体按学校规定。通过制填“通过”，重修沿用课程代码并递增修读次数。',
   rank:'按统计日排列，比例为名次 ÷ 总人数 × 100%。资格按所选范围的最新记录计算。',
   candidate:'候选课只进入假设列。重修时请填写同一课程代码和递增的修读次数。可将候选课改为排除并分别保存快照来对比选课方案。',
   studyRule:'按本院政策核对参数。综合分 = 学业分 × 学业权重 + 封顶后加分 × 加分权重。绩点折百分制时先除以满绩点再乘 100。',
@@ -175,6 +175,8 @@ export default function Study() {
         <div>加权均分<strong>{result.base.avg??'—'}</strong></div>
         <div>已修学分<strong>{result.base.earned}</strong></div>
       </section>
+      {result.base.details.some((d:Data)=>d.missing)&&<p role="alert">部分等级缺少绩点。请在计算规则里补充等级换算，或为课程填写校方绩点。当前测算仅含已有绩点的课程。</p>}
+      {result.base.scoreCredits!==result.base.credits&&<p>加权均分只使用百分制成绩，共 {result.base.scoreCredits} 学分。</p>}
       {result.terms.length>1&&<details><summary>各学期成绩</summary>{result.terms.map((t:Data)=><div className="st-trend" key={t.name}><span>{t.name}</span><meter min="0" max={rule.scale} value={t.gpa??0}/>绩点 {t.gpa??'—'}　均分 {t.avg??'—'}</div>)}</details>}
     </>}
     {['candidate','studySnapshot'].includes(kind)&&result&&<Overview result={result} rule={rule}/>}

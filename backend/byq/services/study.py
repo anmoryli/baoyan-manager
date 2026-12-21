@@ -1,4 +1,5 @@
 """学业和推免试算。所有输入来自本次方案，分数用十进制计算。"""
+import re
 from decimal import Decimal as D, InvalidOperation, ROUND_HALF_UP, ROUND_DOWN
 
 
@@ -29,12 +30,18 @@ def pairs(text, label):
     return output
 
 
+# 等级和百分制共用校方换算表，等级只做精确匹配。
+LEVEL = re.compile(r"[A-F][+-]?|优秀?|良好?|中等?|及格|不及格")
+PASS = {"通过", "合格", "P", "免修"}
+FAIL = {"不合格", "不通过", "未通过", "NP"}
+
+
 def grades(rows, rule):
     scale = num(rule.get("scale", 4), "满绩点", 100)
     if not scale:
         raise ValueError("满绩点需要大于零")
     mapping = pairs(rule.get("mapping", ""), "换算表")
-    bands = sorted(((num(k, "分数线", 100), v) for k, v in mapping.items()), reverse=True)
+    bands = sorted(((num(k, "分数线", 100), v) for k, v in mapping.items() if not LEVEL.fullmatch(k)), reverse=True)
     details, groups = [], {}
     for i, row in enumerate(rows):
         name = row.get("name") or "未命名课程"
@@ -45,23 +52,33 @@ def grades(rows, rule):
             continue
         credit = num(row.get("credit"), name + "学分")
         raw = str(row.get("score", "")).strip()
-        passed = raw in ("通过", "合格", "P")
-        score = None if passed else num(raw, name + "成绩", 100)
+        level = LEVEL.fullmatch(raw)
+        binary = raw in PASS or raw in FAIL
+        score = None if binary or level else num(raw, name + "成绩", 100)
+        if score is None:
+            earned_credit = raw not in FAIL and raw != "不及格" and not raw.startswith("F")
+        else:
+            earned_credit = score >= num(rule.get("pass", 60), "及格线", 100)
         point = None
-        if not passed:
+        if not binary:
             if row.get("gpa") not in ("", None):
                 point = num(row["gpa"], name + "绩点", scale)
+            elif level:
+                point = mapping.get(raw)
+                if point is not None and point > scale:
+                    raise ValueError(f"{name} 等级换算超过满绩点")
             else:
                 point = next((v for k, v in bands if score >= k), None)
                 if point is None or point > scale:
                     raise ValueError(f"{name} {raw} 分缺有效换算区间，请补录绩点或修改换算表")
+        line.update(earned=earned_credit, missing=bool(level and point is None))
         key = row.get("code") or ("独立课程", i)
         attempt = num(row.get("attempt") or 1, "修读次数")
         if not attempt or attempt % 1:
             raise ValueError(f"{name}修读次数请填正整数")
         groups.setdefault(key, []).append((attempt, score, point, credit, line))
 
-    earned = credits = weighted = quality = D(0)
+    earned = credits = score_credits = weighted = quality = D(0)
     for group in groups.values():
         mode = rule.get("repeat", "最高")
         if len(group) > 1 and mode == "待核对":
@@ -69,21 +86,32 @@ def grades(rows, rule):
         if len(group) > 1 and mode == "最新" and len({r[0] for r in group}) < len(group):
             raise ValueError("同一课程的修读次数请按先后分开填写")
         # 毕业学分每门只拿一次。全部修读都计绩时，绩点分母仍需按次累加。
-        earned += max((r[3] for r in group if r[1] is None or r[1] >= num(rule.get("pass", 60), "及格线", 100)), default=0)
-        best = max(group, key=lambda r: r[0] if mode == "最新" else (r[1] if r[1] is not None else -1, r[0]))
+        earned += max((r[3] for r in group if r[4]["earned"]), default=0)
+        # 混合成绩重修按绩点比较，纯百分制仍按原始分数比较。
+        rank_column = 2 if any(r[1] is None for r in group) else 1
+        if len(group) > 1 and mode == "最高" and any(r[4]["missing"] for r in group):
+            raise ValueError("重修成绩中有等级缺绩点，请补录绩点或设置换算表")
+        best = max(group, key=lambda r: r[0] if mode == "最新" else (
+            r[rank_column] if r[rank_column] is not None else -1, r[0]))
         for entry in group:
             _, score, point, credit, line = entry
             if mode != "全部" and entry is not best:
                 line["reason"] = f"重修取{mode}"
-            elif score is None:
-                line["reason"] = "仅计毕业学分"
+            elif line["missing"]:
+                line["reason"] = "缺等级换算，暂未计绩点"
+            elif point is None:
+                line["reason"] = "仅计毕业学分" if line["earned"] else "未通过"
             else:
                 credits += credit
                 quality += credit * point
-                weighted += credit * score
+                # 校方只给等级和绩点时，均分分母也要排除该门课。
+                if score is not None:
+                    weighted += credit * score
+                    score_credits += credit
                 line.update(points=show(credit * point), gpa=show(point))
     return dict(earned=earned, credits=credits, weighted=weighted, quality=quality, details=details,
-                gpa=quality / credits if credits else None, avg=weighted / credits if credits else None)
+                gpa=quality / credits if credits else None, avg=weighted / score_credits if score_credits else None,
+                scoreCredits=score_credits)
 
 
 def bonus(claims, rule, states):

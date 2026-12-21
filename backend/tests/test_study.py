@@ -9,6 +9,15 @@ class StudyTests(unittest.TestCase):
                       course=[dict(code="m", credit=3, score=90), dict(code="e", credit=2, score=80),
                               dict(credit=1, score="通过")])
 
+    def test_grade_levels(self):
+        self.p["rule"]["mapping"] += ",A=4,良好=3"
+        self.p["course"].extend([dict(score="A", credit=1, gpa=3.8), dict(score="良好", credit=2),
+                                 dict(score="B+", credit=2), dict(score="不合格", credit=1)])
+        result = calculate(self.p)["base"]
+        self.assertEqual((result["earned"], result["credits"], result["scoreCredits"]), (11, 8, 5))
+        self.assertEqual((result["avg"], result["gpa"]), (86, 3.48))
+        self.assertTrue(result["details"][-2]["missing"])
+
     def test_repeat_and_simulation(self):
         self.p["candidate"] = [dict(code="e", credit=2, score=92, attempt=2)]
         out = calculate(self.p)

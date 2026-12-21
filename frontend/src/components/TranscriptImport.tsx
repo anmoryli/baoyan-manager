@@ -12,7 +12,7 @@ export const courseIdentity=(d:Record<string,any>)=>[d.term,d.code||d.name,d.att
 function issue(d:Course) {
   if(!d.name?.trim()||!d.term?.trim())return '请补齐课程名和学期'
   if(!d.credit?.trim()||!(Number(d.credit)>=0))return '请检查学分'
-  if(!['P','合格','通过'].includes(d.score)&&(!d.score?.trim()||!(Number(d.score)>=0&&Number(d.score)<=100)))return '请按学校规定填写百分制成绩'
+  if(!/^(?:[A-F][+-]?|优秀?|良好?|中等?|及格|不及格|P|NP|合格|不合格|通过|未通过|不通过|免修)$/.test(d.score)&&(!d.score?.trim()||!(Number(d.score)>=0&&Number(d.score)<=100)))return '请核对百分制或等级成绩'
   if(d.attempt&&(!Number.isInteger(Number(d.attempt))||Number(d.attempt)<1))return '修读次数请填正整数'
   if(d.gpa&&!(Number(d.gpa)>=0))return '请检查绩点'
   return ''
@@ -126,7 +126,7 @@ export default function TranscriptImport({courses,onSaved}:{courses:GrowthRecord
       <div className="study-page">
         {error&&<p role="alert">{error}</p>}
         <p>{file?.name} · 已选 {selected.length} 门，跳过重复 {duplicates} 门</p>
-        {warnings.map((w,i)=><p key={i}>{w}</p>)}
+        {warnings.map((w,i)=><p role="alert" key={i}>{w}</p>)}
         {!!review.length&&<><h3>待确认 {review.length} 门</h3><p>点课程展开修改，勾选后一起导入。未勾选的行会跳过。</p>{review.map(line)}</>}
         <details open={!review.length&&entries.length<10}><summary>查看已识别课程与重复项</summary>
           {entries.filter(e=>!e.note||e.duplicate).map(line)}</details>
