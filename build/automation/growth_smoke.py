@@ -49,6 +49,10 @@ with tempfile.TemporaryDirectory() as folder:
             extractions.append(messages[1]["content"])
             return {"choices": [{"message": {"role": "assistant", "content": '{"facts":[]}'}}]}
         calls.append(messages[-1]["content"])
+        # 首轮只问模型，第二轮才允许看到指定日期的任务。
+        if len(calls)==1:
+            return {"choices":[{"message":{"role":"assistant","content":
+                    'BYQ_QUERY {"source":"日程","start":"2027-03-01","days":1}'}}]}
         return {"id": "smoke", "object": "chat.completion", "created": 1, "model": "demo",
                 "choices": [{"index": 0, "finish_reason": "stop",
                              "message": {"role": "assistant", "content": "任务|核对竞赛资格|2027-03-02"}}]}
@@ -60,8 +64,9 @@ with tempfile.TemporaryDirectory() as folder:
     try:
         subprocess.run(["node", str(root / "build/automation/growth-smoke.cjs"), str(srv.server_port), str(transcript)], check=True)
         assert len(extractions) == 1 and extractions[0] in calls[0]
-        assert len(calls) == 2 and "准备数学建模" in calls[0] and "测试科研" not in calls[0]
-        assert "准备数学建模" not in calls[1]
+        assert len(calls) == 3 and "准备数学建模" not in calls[0]
+        assert "准备数学建模" in calls[1] and "测试科研" not in calls[1]
+        assert "准备数学建模" not in calls[2]
     finally:
         srv.shutdown()
         db.close_all()

@@ -1,4 +1,5 @@
 """各智能体共用的本机只读工具。按智能体的职责读取资料。"""
+from datetime import date, timedelta
 from .. import db
 from . import conditions, notices, positioning, profile_extract, study
 from .growth_advisor import PROMPT
@@ -82,6 +83,51 @@ def page_context(context):
     if context.get("event_id"):
         return db.q1("SELECT title,starts_at,ends_at,done FROM events WHERE id=?", (int(context["event_id"]),))
     return None
+
+
+LOOKUP = {"type":"function","function":{
+    "name":"lookup_student_records",
+    "description":"仅当本人问题需要查个人记录时调用。日程查指定日起最多31天未完成事项，申请查在办进度，记忆查与本人提问相关的偏好。普通聊天和公共知识直接回答。",
+    "parameters":{"type":"object","properties":{
+        "source":{"type":"string","enum":["日程","申请","记忆"]},
+        "start":{"type":"string","description":"日程起始日期，默认今天"},
+        "days":{"type":"integer","minimum":1,"maximum":31,"description":"默认7天"},
+        "keyword":{"type":"string","description":"用户原话里的学校或事项关键词"}},
+        "required":["source"],"additionalProperties":False}}}
+
+
+def lookup(user, question, args):
+    # 模型只选查询条件，账号、可见字段和数量由本机决定。
+    from . import assistant_context
+    if not isinstance(args,dict) or set(args)-{"source","start","days","keyword"}:
+        raise ValueError("查询参数不正确")
+    source = args.get("source")
+    word = args.get("keyword","")
+    if not isinstance(word,str) or len(word)>40 or word not in question:
+        raise ValueError("关键词需要取自当前问题")
+    if source=="记忆":
+        return [{"主题":r["title"],"内容":r["content"][:300]} for r in assistant_context.recall(user,question)[:4]]
+    if source=="申请":
+        return db.q("""SELECT s.name AS school,c.name AS college,p.name AS program,a.batch,a.status,a.deadline
+          FROM applications a JOIN programs p ON p.id=a.program_id JOIN colleges c ON c.id=p.college_id
+          JOIN schools s ON s.id=c.school_id WHERE a.archived=0 AND instr(s.name||c.name||p.name,?)>0
+          ORDER BY a.deadline IS NULL,a.deadline LIMIT 8""",(word,))
+    days = args.get("days",7)
+    if source!="日程" or type(days)!=int or not 1<=days<=31:
+        raise ValueError("请指定资料类型，日程范围为1到31天")
+    try:
+        start = date.fromisoformat(args["start"]) if args.get("start") else date.today()
+        end = start + timedelta(days=days)
+    except (ValueError,TypeError,OverflowError):
+        raise ValueError("请提供有效的日程起始日期") from None
+    # 无日期的流程模板不参与查询。只查所选日期内的标题和时间。
+    return db.q("""SELECT substr(title,1,120) AS title,due FROM (
+        SELECT title,starts_at AS due FROM events WHERE done=0
+        UNION ALL SELECT title,due_date FROM tasks WHERE status!='done'
+        UNION ALL SELECT title,json_extract(data,'$.due') FROM growth_records
+          WHERE owner=? AND kind='goal' AND NOT coalesce(json_extract(data,'$.done'),0)
+        ) WHERE due>=? AND due<? AND instr(title,?)>0 ORDER BY due LIMIT 12""",
+        (user,start.isoformat(),end.isoformat(),word))
 
 
 def read(user, role, name, keyword=""):

@@ -36,6 +36,13 @@ def local_model(client, clean_db):
 
             if extracting:
                 frame(content='{"facts":[]}')
+            elif "查跨年日程" in body["messages"][-1]["content"] and len(body["messages"])==2:
+                args = json.dumps(dict(source="日程",start="2026-12-31",days=1))
+                if body.get("tools"):
+                    frame(tool_calls=[dict(index=0,id="schedule",function=dict(name="lookup_student_records",arguments=args))])
+                else:
+                    frame(content="BYQ_")
+                    frame(content="QUERY "+args)
             elif "跨年复习" in body["messages"][-1]["content"]:
                 frame(content="2026-12-31、2026-12-3")
                 # 跨过流式刷新的间隔，方便在点停止前读到第二段。
@@ -173,7 +180,24 @@ def test_dates_in_stream_and_history(client,local_model):
         row = until(client,path)
         assert row["status"]==("cancelled" if pause else "done")
         assert row["answer"]=="2026-12-31、日期待核实、日期待核实、日期待核实、2028-02-29"
-        assert "计划与日程" in row["trace"]
+        assert not any("查询日程" in s for s in row["trace"])
+
+
+@pytest.mark.parametrize("mode",["native","json_local"])
+def test_scoped_lookup(client,local_model,monkeypatch,mode):
+    from byq.services import assistant_runtime
+    owner,received = local_model
+    cfg = assistant_runtime._model(owner,"")
+    monkeypatch.setattr(assistant_runtime,"_model",lambda *a:dict(cfg,mode=mode))
+    for title,due in [("当天面试","2026-12-31"),("次日答辩","2027-01-01"),("默认任务模板",None)]:
+        db.execute("INSERT INTO tasks(stage,title,due_date,created_at) VALUES('测试',?,?,?)",(title,due,db.now_iso()))
+    row = until(client,direct(client,"综合规划","查跨年日程"))
+    assert row["status"]=="done" and row["answer"]=="已收到"
+    assert len(received)==2
+    assert "当天面试" not in str(received[0][1])
+    result = str(received[1][1]["messages"][-1])
+    assert "当天面试" in result and "次日答辩" not in result and "默认任务模板" not in result
+    assert "查询日程 · 1 条" in row["trace"]
 
 
 def test_direct_memory_and_privacy(client, local_model):

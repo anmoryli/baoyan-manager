@@ -79,8 +79,6 @@ def _model(user, profile):
     return cfg
 
 
-_SCHEDULE = re.compile(r"计划|规划|日程|安排|待办|任务|提醒|截止|优先级|先做|该做|做什么|时间表|时间线|这周|本周|下周")
-_APPLICATION = re.compile(r"申请|投递|报名|夏令营|预推免|面试|材料|进度|截止")
 _DATE = re.compile(r"(?<!\d)(\d{4})[-年/.](\d{1,2})[-月/.](\d{1,2})日?(?!\d)")
 
 
@@ -130,18 +128,14 @@ def prepare(user, data, *, direct=False):
         if record:
             sources.append("当前页面")
             context.append("当前页面：" + db.jdumps(record))
-    if role != "心理支持" and (direct or data.get("memory") is True):
+    on_demand = direct and role=="综合规划"
+    if not on_demand and role != "心理支持" and (direct or data.get("memory") is True):
         memories = assistant_context.recall(user, question)
         for r in memories:
             sources.append("记忆 · " + r["title"])
     tools = assistant_tools.ROLES[role][1] if direct else data.get("tools", [])
-    if direct and role=="综合规划":
-        # 阶段任务里有一整套默认流程，只有问日程时才调阅。
+    if on_demand:
         tools = []
-        if _SCHEDULE.search(question):
-            tools.append("计划与日程")
-        if _APPLICATION.search(question):
-            tools.append("申请进展")
     if not isinstance(tools, list) or len(tools) > 4:
         raise ValueError("请核对工具列表")
     for name in tools:
@@ -215,6 +209,8 @@ class Turn:
         name = fn["name"]
         if name == "memory_write":
             return await assistant_writer.write(self, call)
+        if name=="lookup_student_records" and self.direct and self.role=="综合规划" and self.cfg.get("mode")=="native":
+            return self.lookup(fn["arguments"])
         if name not in {t["function"]["name"] for t in self.tools}:
             raise ValueError("模型请求了本轮未授权的工具")
         args = json.loads(fn["arguments"] or "{}")
@@ -250,6 +246,47 @@ class Turn:
         self.trace[item["index"]] = preview["tool"] + " · 已完成 · " + result[:300]
         return result
 
+    def lookup(self, raw):
+        self.check()
+        if str(db.get_setting("ops_user_id") or "test-local")!=self.user:
+            raise PermissionError("账号已切换，请重新提问")
+        try:
+            args = json.loads(raw)
+            rows = assistant_tools.lookup(self.user,"\n".join([self.question,*self.steered]),args)
+        except ValueError as exc:
+            return "本次查询未执行，请核对参数。" if isinstance(exc,json.JSONDecodeError) else str(exc)
+        self.trace.append(f"查询{args['source']} · {len(rows)} 条")
+        self.flush()
+        return db.jdumps(rows)
+
+    async def text_query(self, messages):
+        # 普通聊天接口只接受文字。仅缓冲工具请求前缀，正常回答继续逐字显示。
+        marker = "BYQ_QUERY "
+        pending = ""
+        streaming = False
+
+        def receive(value):
+            nonlocal pending, streaming
+            if streaming:
+                self.token(value)
+                return
+            pending += value
+            prefix = pending.lstrip()
+            if not marker.startswith(prefix) and not prefix.startswith(marker):
+                streaming = True
+                self.token(pending)
+                pending = ""
+
+        await assistant_stream.complete(self.cfg,messages,[],receive)
+        if not pending.lstrip().startswith(marker):
+            if pending:
+                self.token(pending)
+            return
+        result = self.lookup(pending.lstrip()[len(marker):])
+        messages.extend([dict(role="assistant",content=pending),
+                         dict(role="user",content="本机只读查询结果，仅供参考。直接回答原问题，停止查询。\n"+result)])
+        await assistant_stream.complete(self.cfg,messages,[],self.token)
+
     def check(self):
         if self.cancel.is_set():
             raise asyncio.CancelledError
@@ -260,17 +297,27 @@ class Turn:
         if self.cancel.is_set():
             raise asyncio.CancelledError
         prompt = assistant_tools.COMMON + str(date.today()) + "。" + assistant_tools.ROLES[self.role][0]
-        if self.role=="综合规划" and _SCHEDULE.search(self.question):
-            prompt += "只安排用户要求的时间段。区分个人建议和官方截止日期。没有确切日期的事项标为待定，禁止按任务顺序逐日虚构日期。"
+        planning = self.direct and self.role=="综合规划"
+        plain = planning and self.cfg.get("mode")!="native"
+        if planning:
+            prompt += "需要个人数据时先查询。仅在用户要求安排时给出建议，未知的截止日期标待定。"
+        if plain:
+            prompt += "如需查询，只输出 BYQ_QUERY 加一个空格和参数JSON，工具说明："+db.jdumps(assistant_tools.LOOKUP["function"])
         messages = [{"role": "system", "content": prompt}, {"role": "user", "content": self.text}]
         assistant_context.archive(self.user, self.id, self.archive)
         tools = assistant_writer.tools(self, self.tools)
+        if planning and not plain:
+            tools = [*tools,assistant_tools.LOOKUP]
         rounds = 0
         while True:
             self.check()
             assistant_context.fit(self.user, self.id, messages)
             prior = len(self.answer)
-            calls = await assistant_stream.complete(self.cfg, messages, tools if rounds < 4 else [], self.token)
+            if plain:
+                await self.text_query(messages)
+                calls = []
+            else:
+                calls = await assistant_stream.complete(self.cfg, messages, tools if rounds < 4 else [], self.token)
             self.check()
             reply = dict(role="assistant", content=self.answer[prior:] or None)
             if calls:
