@@ -1,6 +1,7 @@
 """长期记忆由当前账号管理。检索在本机完成，模型只读取启用且命中的条目。"""
 import re
 import unicodedata
+from contextlib import nullcontext
 
 from .. import db
 
@@ -192,7 +193,7 @@ def _facts(question):
     return changes
 
 
-def learn(owner: str, question: str, role: str, turn_id: str):
+def learn(owner: str, question: str, role: str, turn_id: str, *, connection=None):
     """同主题只更新对应自动记忆。手工条目、已停用项和已删除主题由本人控制。"""
     if not owner or not turn_id or _private("", "", role):
         return []
@@ -200,7 +201,7 @@ def learn(owner: str, question: str, role: str, turn_id: str):
     result = []
     if not changes:
         return result
-    with db.tx() as conn:
+    with (nullcontext(connection) if connection is not None else db.tx()) as conn:
         for title, change in changes.items():
             topic = conn.execute("SELECT memory_id FROM memory_topics WHERE owner=? AND topic=?", (owner,title)).fetchone()
             key = topic[0] if topic else None

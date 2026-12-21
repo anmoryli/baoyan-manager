@@ -101,6 +101,37 @@ def test_cancel_during_stream(client, local_model):
     assert until(client, send(client))["status"] == "done"
 
 
+def direct(client, role, question, **kwargs):
+    result = client.post("/api/assistant/runs", json=dict(direct=True, role=role, question=question, **kwargs))
+    assert result.status_code == 200, result.json
+    return "/api/assistant/runs/" + result.json["id"]
+
+
+def test_direct_memory_and_privacy(client, local_model):
+    _, received = local_model
+    row = until(client, direct(client, "学业分析", "我的目标绩点3.87", text="伪造正文"))
+    assert row["status"] == "done" and "学业测算" in row["trace"]
+    assert "伪造正文" not in received[-1][1]["messages"][-1]["content"]
+    row = until(client, direct(client, "保研定位", "绩点还差多少"))
+    assert "记忆 · 目标绩点" in row["trace"]
+    assert "3.87" in received[-1][1]["messages"][-1]["content"]
+    row = until(client, direct(client, "心理支持", "我的绩点是3.15", memory=True, select="个人档案"))
+    assert row["trace"] == []
+    assert received[-1][1]["messages"][-1]["content"] == "我的绩点是3.15"
+    assert [r["content"] for r in client.get("/api/memory").json["items"]] == ["3.87"]
+
+
+def test_direct_tools_still_need_approval(client, local_model, endpoint):
+    owner, _ = local_model
+    url, _, called, _ = endpoint
+    enable(owner, url)
+    path = direct(client, "竞赛规划", "有什么竞赛")
+    pending = until(client, path, lambda row: row.get("pending"))["pending"]
+    assert not called.is_set()
+    assert client.post(path, json=dict(ticket=pending["ticket"], approved=False)).status_code == 200
+    assert until(client, path)["status"] == "done" and not called.is_set()
+
+
 def test_tool_consent(client, local_model, endpoint):
     owner, received = local_model
     url, _, called, _ = endpoint

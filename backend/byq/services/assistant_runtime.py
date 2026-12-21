@@ -41,17 +41,19 @@ def _model(user, profile):
     return cfg
 
 
-def prepare(user, data):
+def prepare(user, data, *, direct=False):
     role = data.get("role")
     question = data.get("question")
     if not isinstance(question, str):
         raise ValueError("请输入问题")
     question = question.strip()
-    if role not in assistant_tools.ROLES or not question or len(question) > 24000:
+    if not isinstance(role, str) or role not in assistant_tools.ROLES or not question or len(question) > 24000:
         raise ValueError("请选择智能体并填写 1 到 24000 字的问题")
     cfg = _model(user, data.get("profile", ""))
     context = []
     thread = data.get("thread")
+    if thread and not isinstance(thread, str):
+        raise ValueError("请核对会话编号")
     if thread:
         turns = history(user, thread)
         if not turns or turns[-1]["role"] != role:
@@ -61,28 +63,42 @@ def prepare(user, data):
             if turn["status"] == "done":
                 context.append("上轮提问：" + turn["question"][:600] + "\n上轮回答：" + turn["answer"][:1200])
     sources = []
-    if data.get("context") and role not in ("心理支持", "成长助手"):
+    external = role not in ("心理支持", "成长助手")
+    if direct and external and data.get("select"):
+        if not isinstance(data["select"], str):
+            raise ValueError("请核对所选记录")
+        record = assistant_tools.selected(user, data["select"])
+        if record:
+            sources.append("当前记录")
+            context.append("当前记录：" + db.jdumps(record)[:5000])
+    if data.get("context") and external:
+        if not isinstance(data["context"], dict):
+            raise ValueError("请核对页面资料")
         record = assistant_tools.page_context(data["context"])
         if record:
             sources.append("当前页面")
             context.append("当前页面：" + db.jdumps(record)[:5000])
-    if data.get("memory") is True:
+    if role != "心理支持" and (direct or data.get("memory") is True):
         for r in memory.recall(user, question):
             sources.append("记忆 · " + r["title"])
             context.append(f"记忆 {r['id']} · {r['title']}：{r['content']}")
-    tools = data.get("tools", [])
+    tools = assistant_tools.ROLES[role][1] if direct else data.get("tools", [])
     if not isinstance(tools, list) or len(tools) > 4:
         raise ValueError("请核对工具列表")
     for name in tools:
         result = assistant_tools.read(user, role, name, str(data.get("keyword", ""))[:100])
         sources.append(name)
         context.append(name + "：" + db.jdumps(result)[:6500])
-    use_mcp = data.get("mcp") is True and role not in ("心理支持", "成长助手")
+    use_mcp = external and (cfg.get("mode") != "json_local" if direct else data.get("mcp") is True)
     if use_mcp and cfg.get("mode") == "json_local":
         raise ValueError("当前模型只接收普通消息，请切换到支持工具调用的模型")
     available = mcp_client.tools(user) if use_mcp else []
-    if use_mcp and not available:
+    if use_mcp and not available and not direct:
         raise ValueError("请先在 MCP 工具设置中授权需要使用的工具")
+    # 长问题优先保留原文，按来源均分余下空间。
+    if direct and context:
+        limit = (32000 - len(question)) // len(context) - 2
+        context = [part[:limit] for part in context]
     text = "\n\n".join([*context, question])
     return dict(question=question, role=role, thread=thread, profile=data.get("profile", ""), model=cfg["model"],
                 destination=cfg["base_url"], text=text, sources=sources,
@@ -190,7 +206,11 @@ class Turn:
 
 
 def start(user, data):
-    if data.get("consent") is not True:
+    direct = data.get("direct") is True
+    if direct:
+        # 由后端重新组装模型输入，忽略请求里伪造的工具权限、正文和来源。
+        data = prepare(user, data, direct=True)
+    elif data.get("consent") is not True:
         raise PermissionError("请确认发送内容")
     if data.get("role") not in assistant_tools.ROLES or not isinstance(data.get("text"), str) or not 0 < len(data["text"].strip()) <= 32000:
         raise ValueError("请核对智能体和发送内容，最多 32000 字")
@@ -217,10 +237,14 @@ def start(user, data):
     with _lock:
         if any(t.user == user for t in _live.values()):
             raise RuntimeError("当前账号有回答正在生成，请先停止或等待结束")
-        db.execute("""INSERT INTO assistant_turns(id,owner,thread,role,question,model,status,trace,created_at)
+        # 消息和它带来的长期记忆一起落库，只从学生输入中提取。
+        with db.tx() as conn:
+            conn.execute("""INSERT INTO assistant_turns(id,owner,thread,role,question,model,status,trace,created_at)
                       VALUES(?,?,?,?,?,?,'running',?,?)""",
                    (turn.id, user, turn.thread, turn.role, data.get("question") or turn.text, cfg["model"],
                     db.jdumps(turn.trace), db.now_iso()))
+            if direct and turn.role != "心理支持":
+                memory.learn(user, data["question"], turn.role, turn.id, connection=conn)
         _live[turn.id] = turn
         threading.Thread(target=turn.run, daemon=True, name="assistant-" + turn.id[:8]).start()
     return {"id": turn.id, "thread": turn.thread}
