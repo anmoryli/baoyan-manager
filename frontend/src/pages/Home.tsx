@@ -10,6 +10,7 @@ import type { NextCard, Stage, Task } from '../lib/types'
 import { countdown, cx, fmtAgo, fmtDate, friendlyDay, parseDate, weekday } from '../lib/format'
 import { Callout, Empty, Loading, Modal, useToast } from '../components/ui'
 import { Term } from '../components/Term'
+import { AskAiButton } from '../components/AskAiButton'
 
 const KIND_ICON: Record<string, React.ReactNode> = {
   onboarding: <User size={18} />,
@@ -165,6 +166,7 @@ export default function Home() {
           </div>
         </div>
         <div className="page-actions">
+          <AskAiButton question="请结合我的阶段任务、多校申请和近期日程，告诉我今天最该做什么，并按优先级列出行动清单。" context={{ page: 'home' }} />
           <button className="btn" onClick={() => nav('/profile')}>
             <User size={14} /> 个人档案
           </button>

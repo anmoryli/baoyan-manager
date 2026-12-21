@@ -11,6 +11,7 @@ import { chooseImage, convertDocx, hasShell, openExternal, saveFile } from '../l
 import type { AppField, AppItem, Application, Issue, Layout, PreviewInfo } from '../lib/types'
 import { countdown, cx, fmtDateTime, fmtSize, toLocalInput } from '../lib/format'
 import { Callout, Confirm, Empty, Field, Loading, Modal, Segmented, Switch, Tabs, Tag, useToast } from '../components/ui'
+import { AskAiButton } from '../components/AskAiButton'
 
 const BATCHES = ['夏令营', '预推免', '正式填报', '复试', '其他']
 const STATUSES = ['准备中', '已提交', '已入营', '未入营', '复试中', '待录取', '已确认', '已放弃']
@@ -200,6 +201,11 @@ export default function Applications() {
           <div className="page-desc">学校 → 学院 → 方向或项目 → 本次申请。同一方向可以分别建立夏令营和预推免申请；每份申请的字段顺序、材料清单、文件版本和排版各自独立。</div>
         </div>
         <div className="page-actions">
+          <AskAiButton
+            question={app ? `请分析当前申请「${app.school_name} ${app.college_name} ${app.program_name}」的进度、缺失材料、关联日程和下一步。` : '请汇总我的多校申请进度、必交材料缺口和最近截止事项，给出下一步行动清单。'}
+            context={{ page: 'applications', ...(app ? { application_id: app.id } : {}) }}
+            label={app ? '分析当前申请' : '问 AI'}
+          />
           <button className="btn" onClick={() => setNodeModal({ kind: 'school' })}>
             <Plus size={14} /> 新建学校
           </button>

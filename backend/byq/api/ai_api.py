@@ -1,4 +1,4 @@
-"""AI 定位与问答：运行、SSE 事件流、取消、重试、建议。"""
+"""全流程 AI 助手：运行、SSE 事件流、取消、重试、建议。"""
 from __future__ import annotations
 
 import json
@@ -45,7 +45,8 @@ def create_run():
     if not question:
         raise ValueError("请输入问题")
     try:
-        return ok(agent.start_run(kind, question, data.get("parent_run_id"), snapshot=llm.ensure_ready()))
+        return ok(agent.start_run(kind, question, data.get("parent_run_id"), snapshot=llm.ensure_ready(),
+                                  context=data.get("context")))
     except llm.NotConfigured as e:
         raise ApiError(str(e), 503, "ai_not_configured")
     except RuntimeError as e:
@@ -125,7 +126,8 @@ def retry(run_id: str):
     if not run:
         raise LookupError("运行记录不存在")
     try:
-        return ok(agent.start_run(run["kind"], run["question"], parent_run_id=run_id, snapshot=llm.ensure_ready()))
+        return ok(agent.start_run(run["kind"], run["question"], parent_run_id=run_id, snapshot=llm.ensure_ready(),
+                                  context=db.jloads(run.get("context"), {})))
     except llm.NotConfigured as e:
         raise ApiError(str(e), 503, "ai_not_configured")
     except RuntimeError as e:

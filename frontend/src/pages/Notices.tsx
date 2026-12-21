@@ -11,6 +11,7 @@ import { Callout, Confirm, Empty, Field, Loading, Modal, Switch, Tabs, Tag, useT
 import { usePanel } from '../components/PdfViewer'
 import { RichText } from '../components/Term'
 import { useApp } from '../state'
+import { AskAiButton } from '../components/AskAiButton'
 
 // ---------------------------------------------------------------- 类型与常量
 
@@ -1403,6 +1404,11 @@ export default function Notices() {
           <div className="page-desc">持续更新研招网和学校官网通知，报名条件、材料和截止时间以原文为准。</div>
         </div>
         <div className="page-actions">
+          <AskAiButton
+            question={selected ? '请分析当前通知的报名节点、申请条件和材料清单，并结合我的档案说明还需核实什么。' : '请结合我的档案和本机通知，告诉我近期有哪些值得关注的报名机会。'}
+            context={{ page: 'notices', ...(selected ? { notice_id: selected } : {}) }}
+            label={selected ? '分析当前通知' : '问 AI'}
+          />
           {meta?.last_refresh && <span className="small dim nowrap">官网刷新 {fmtAgo(meta.last_refresh)}</span>}
         </div>
       </div>

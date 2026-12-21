@@ -10,6 +10,7 @@ import { openExternal } from '../lib/bridge'
 import type { EventItem } from '../lib/types'
 import { countdown, cx, fmtAgo, fmtDate, fmtDateTime, toLocalInput, todayStr, weekday } from '../lib/format'
 import { Callout, Confirm, Empty, Field, Loading, Modal, Segmented, Switch, Tabs, Tag, useToast } from '../components/ui'
+import { AskAiButton } from '../components/AskAiButton'
 
 type Tab = 'calendar' | 'list' | 'growth' | 'mail'
 
@@ -468,6 +469,10 @@ export default function Schedule() {
           <div className="page-desc">报名起止、材料提交、笔面试和个人计划都集中在这里；到点前会按你设置的提前量发送邮件提醒。</div>
         </div>
         <div className="page-actions">
+          <AskAiButton
+            question="请结合我的申请、材料和日程，检查已逾期及近期截止事项，给出可执行的时间安排。"
+            context={{ page: 'schedule', ...(eventParam && Number(eventParam) > 0 ? { event_id: Number(eventParam) } : {}), ...(applicationParam && Number(applicationParam) > 0 ? { application_id: Number(applicationParam) } : {}) }}
+          />
           <button className="btn primary" onClick={() => openCreate(today)}>
             <Plus size={14} /> 新建日程
           </button>

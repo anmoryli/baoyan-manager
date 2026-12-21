@@ -1,6 +1,6 @@
 import { ResizeHandle } from '../components/ResizeHandle'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUp, ArrowUpRight, CalendarDays, FilePenLine, GraduationCap, History, ListChecks, Plus, ArrowDown, CheckCircle2, ChevronDown, ChevronRight, CircleHelp, Compass, ExternalLink, HelpCircle, Loader2, MessageSquare, Play, RotateCcw, Settings, Square, Unplug, XCircle } from 'lucide-react'
 import { api, fileUrl, subscribe } from '../lib/api'
 import { useApp } from '../state'
@@ -9,6 +9,7 @@ import { openExternal } from '../lib/bridge'
 import type { AiRun, Recommendation, ToolEvent } from '../lib/types'
 import { cx, fmtDateTime, fmtDuration } from '../lib/format'
 import { Callout, Loading, Tag, useToast } from '../components/ui'
+import type { AiContext, AiLaunch } from '../components/AskAiButton'
 
 type Live = {
   runId: string
@@ -120,6 +121,7 @@ export default function AiAdvisor() {
   const { open, close, panel } = usePanel()
   const toast = useToast()
   const nav = useNavigate()
+  const location = useLocation()
   const [live, setLive] = useState<Live>(EMPTY)
   const [history, setHistory] = useState<AiRun[]>([])
   const [input, setInput] = useState('')
@@ -191,7 +193,7 @@ export default function AiAdvisor() {
     if (!resume) setToolsVer((v) => v + 1)
   }
 
-  const start = async (kind: '定位' | '问答', question?: string) => {
+  const start = async (kind: '定位' | '问答', question?: string, context?: AiContext) => {
     if (running || starting) return
     const q = (question ?? input).trim()
     if (kind === '问答' && !q) {
@@ -200,7 +202,7 @@ export default function AiAdvisor() {
     }
     setStarting(true)
     try {
-      const r = await api('/api/ai/runs', { body: { kind, question: q } })
+      const r = await api('/api/ai/runs', { body: { kind, question: q, context: context || {} } })
       selection.current++
       setLive(liveRef.current = { ...EMPTY, runId: r.run_id, kind, question: q || '请根据我的档案和本地通知，给出院校定位建议。', status: 'running', createdAt: new Date().toISOString() })
       if (question === undefined) setInput(current => current === input ? '' : current)
@@ -313,6 +315,17 @@ export default function AiAdvisor() {
   useEffect(() => () => close(), [close])
 
   const running = live.status === 'running'
+  const launch = location.state as AiLaunch | null
+  const launchKey = launch ? `${launch.question}|${JSON.stringify(launch.context)}` : ''
+  const handledLaunch = useRef('')
+  useEffect(() => {
+    if (!launch?.question || handledLaunch.current === launchKey) return
+    handledLaunch.current = launchKey
+    if (launch.autoStart && !running && !starting) void start('问答', launch.question, launch.context)
+    else setInput(launch.question)
+    nav(location.pathname, { replace: true, state: null })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [launchKey])
   // 切回提问页时，旧会话晚到的请求不再覆盖当前页面。
   const showStart = () => {
     selection.current++
@@ -346,11 +359,11 @@ export default function AiAdvisor() {
     <div className="main-inner wide advisor">
       <div className="page-head">
         <div className="grow">
-          <h1>AI 定位</h1>
+          <h1>AI 助手</h1>
           {ai.configured && !running && <div className="small muted">
             {ai.source === 'server' ? '服务器模型' : '本机配置'} · {ai.model}
           </div>}
-          <div className="page-desc">先读你的档案，再检索本机通知、核对高校原文、逐条比对条件。建议里的“官网明文条件”和“AI 判断”分开标注。</div>
+          <div className="page-desc">结合你的档案、通知、申请、材料和日程回答问题。可以从各流程页面带上下文提问，也可以继续完成院校定位。</div>
         </div>
         <div className="page-actions">
           {running ? (
@@ -440,7 +453,8 @@ export default function AiAdvisor() {
                 <div className="advisor-prompts">
                   {[
                     { title: '院校定位', question: '根据我的档案做一次院校定位', icon: GraduationCap },
-                    { title: '推免流程', question: '夏令营和预推免有什么区别？', icon: ListChecks },
+                    { title: '申请进度', question: '汇总我的申请进度和缺失材料', icon: ListChecks },
+                    { title: '日程安排', question: '根据任务和日程安排今天该做什么', icon: CalendarDays },
                     { title: '个人陈述', question: '我的个人陈述里提到了什么研究计划？', icon: FilePenLine },
                   ].map(({ title, question, icon: Icon }) => (
                     <button key={title} className="btn" onClick={() => start(title === '院校定位' ? '定位' : '问答', question)} disabled={starting}>
@@ -494,7 +508,7 @@ export default function AiAdvisor() {
               />
               <div className="composer-actions">
                 <button className="btn ghost" onClick={() => start('定位')} disabled={running || starting}>
-                  <Compass size={15} /> 开始定位
+                  <Compass size={15} /> 院校定位
                 </button>
                 <button className="btn primary" onClick={() => start('问答')} disabled={!input.trim() || running || starting}>
                   <ArrowUp size={16} /> 发送

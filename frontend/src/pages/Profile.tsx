@@ -6,6 +6,7 @@ import type { Material, ProfileField } from '../lib/types'
 import { cx, fmtSize } from '../lib/format'
 import { Callout, Empty, Field, Loading, Modal, useToast } from '../components/ui'
 import { Term } from '../components/Term'
+import { AskAiButton } from '../components/AskAiButton'
 
 const SECTIONS: { title: string; desc?: string; keys: string[] }[] = [
   { title: '基本信息', keys: ['name', 'undergrad_school', 'major', 'grade', 'grad_year', 'qualification'] },
@@ -197,6 +198,7 @@ export default function Profile() {
           <div className="page-desc">档案用于预填申请字段、比对招生条件和 AI 定位。</div>
         </div>
         <div className="page-actions">
+          <AskAiButton question="请检查我的个人档案，指出影响通知筛选、条件比对和院校定位的缺失信息，并给出补充建议。" context={{ page: 'profile' }} />
           {editing ? (
             <>
               <button className="btn" disabled={saving} onClick={() => {

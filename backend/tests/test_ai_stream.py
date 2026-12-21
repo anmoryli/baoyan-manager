@@ -1,4 +1,4 @@
-"""AI 定位的流式事件：工具开始/进度/完成、正文增量、取消、断线重连。
+"""全流程 AI 助手的流式事件：工具开始/进度/完成、正文增量、取消、断线重连。
 
 用 OpenAI 兼容的假模型接口（tests/fakes.FakeLlm）与本机官方网页，验证：
 - 工具尚未结束就能收到开始事件；整段回答未完成时能读到部分正文；
@@ -247,3 +247,39 @@ def test_ai_reads_material_and_quote_is_redacted_before_sync(client, ai_env, mon
     blob = json.dumps(payload, ensure_ascii=False)
     assert "ZQ7X9" not in blob and "独角兽验证短语" not in blob and "阿尔法七七四十九" not in blob
     assert sync.REDACT_MARK in blob
+
+
+def test_workflow_assistant_reads_current_application_and_schedule(client, ai_env):
+    from byq.services import applications, schedule
+
+    made = applications.create_application({
+        "school_name": "示例大学", "college_name": "计算机学院", "program_name": "计算机科学与技术",
+        "batch": "预推免", "year": 2027, "status": "准备中", "deadline": "2027-09-20",
+    })
+    applications.add_item(made["id"], {"label": "个人陈述", "required": True})
+    schedule.create_event({"application_id": made["id"], "kind": "报名截止", "title": "示例大学报名截止",
+                           "starts_at": "2027-09-20T23:59", "is_official": True})
+    result = client.post("/api/ai/runs", json={
+        "kind": "问答", "question": "当前申请还缺哪些材料，近期日程怎么安排？",
+        "context": {"page": "applications", "application_id": made["id"]},
+    })
+    assert result.status_code == 200, result.get_json()
+    run_id = result.get_json()["run_id"]
+    events = read_events(client, run_id)
+    assert events[-1]["data"]["status"] == "done"
+    names = {e["data"]["name"] for e in events if e["event"] == "tool_start"}
+    assert {"read_workflow_context", "read_applications", "read_schedule", "read_materials_status"} <= names
+    detail = client.get(f"/api/ai/runs/{run_id}").get_json()["run"]
+    assert detail["context"] == {"page": "applications", "application_id": made["id"]}
+    app_data = agent._application_detail(made["id"])
+    assert app_data["missing_required"] == ["个人陈述"]
+    assert app_data["events"][0]["title"] == "示例大学报名截止"
+    assert "file_path" not in json.dumps(app_data)
+
+
+def test_workflow_context_validation(client, ai_env):
+    response = client.post("/api/ai/runs", json={
+        "kind": "问答", "question": "分析当前申请", "context": {"application_id": "not-an-id"},
+    })
+    assert response.status_code == 400
+    assert agent.active_run_id() is None

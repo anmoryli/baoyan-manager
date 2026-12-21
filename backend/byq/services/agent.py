@@ -1,4 +1,4 @@
-"""保研 AI 定位与问答：Deep Agents 单智能体 + 远程模型接口（OpenAI 兼容）。
+"""保研全流程 AI 助手：Deep Agents 单智能体 + 远程模型接口（OpenAI 兼容）。
 
 所有事件（工具开始/进度/完成/失败/取消、正文增量）先写入 ai_events（带运行 ID 与序号），
 再由 SSE 推送给界面；断线重连时按序号续传，不重复。
@@ -16,12 +16,15 @@ import threading
 import time
 import uuid
 from contextvars import ContextVar
+from datetime import datetime, timedelta
 from typing import Any
 
 from .. import config, db
 from . import conditions, llm
+from . import applications as app_svc
 from . import materials as mat_svc
 from . import notices as notice_svc
+from . import schedule as schedule_svc
 from . import profile_extract, scraper, positioning
 
 _tool_call_var: ContextVar[str | None] = ContextVar("byq_tool_call", default=None)
@@ -47,11 +50,13 @@ def current_run() -> "Run | None":
 
 
 class Run:
-    def __init__(self, run_id: str, kind: str, question: str, parent_run_id: str | None = None) -> None:
+    def __init__(self, run_id: str, kind: str, question: str, parent_run_id: str | None = None,
+                 context: dict | None = None) -> None:
         self.id = run_id
         self.kind = kind
         self.question = question
         self.parent_run_id = parent_run_id
+        self.context = context or {}
         self.cancel = threading.Event()
         self.t0 = time.time()
         self.answer = ""
@@ -173,6 +178,11 @@ def _safe_args(args: dict) -> dict:
 
 TOOL_TITLES = {
     "read_profile": "正在读取个人档案",
+    "read_workflow_context": "正在读取当前页面内容",
+    "read_applications": "正在汇总多校申请",
+    "read_schedule": "正在检查保研日程",
+    "read_materials_status": "正在检查材料准备情况",
+    "read_tasks": "正在读取阶段任务",
     "search_local_notices": "正在检索本地保研通知",
     "verify_official_source": "正在核对招生简章原文",
     "compare_requirements": "正在比对申请条件",
@@ -250,6 +260,150 @@ def _t_read_profile() -> str:
         out["rank_percent"] = f"{pct:.1f}%"
     r.tool_progress(f"已读取 {len(out)} 个字段")
     r.tracker.set_result(_current_tcid(), {"summary": f"已读取 {len(out)} 个档案字段", "count": len(out)})
+    return json.dumps(out, ensure_ascii=False)
+
+
+def _application_detail(application_id: int) -> dict:
+    app = app_svc.get_application(application_id)
+    return {
+        "id": app["id"], "school": app["school_name"], "college": app["college_name"],
+        "program": app["program_name"], "batch": app["batch"], "year": app.get("year"),
+        "status": app["status"], "deadline": app.get("deadline") or "未填写",
+        "apply_start": app.get("apply_start") or "未填写", "notes": (app.get("notes") or "")[:1500],
+        "missing_required": app["missing_required"],
+        "fields": [{"label": f["label"], "value": (f.get("value") or "")[:500], "required": f["required"]}
+                   for f in app["fields"][:30]],
+        "items": [{"label": i["label"], "required": i["required"], "ready": bool(i.get("version_id")),
+                   "material_name": i.get("material_name") or "", "format_req": i.get("format_req") or "",
+                   "max_pages": i.get("max_pages"), "note": (i.get("note") or "")[:300]}
+                  for i in app["items"][:50]],
+        "events": [{"id": e["id"], "kind": e["kind"], "title": e["title"], "starts_at": e["starts_at"],
+                    "done": e["done"]} for e in app["events"][:30]],
+    }
+
+
+def _t_read_applications(application_id: int = 0, keyword: str = "", status: str = "") -> str:
+    r = _current
+    assert r is not None
+    if application_id:
+        try:
+            out = _application_detail(int(application_id))
+        except (LookupError, ValueError, TypeError):
+            out = {"error": "申请不存在"}
+        r.tracker.set_result(_current_tcid(), {"summary": "已读取当前申请" if "error" not in out else out["error"], "count": 0 if "error" in out else 1})
+        return json.dumps(out, ensure_ascii=False)
+    if status and status not in app_svc.STATUSES:
+        raise ValueError("未知的申请状态")
+    sql = """SELECT a.id,a.batch,a.year,a.status,a.deadline,a.apply_start,a.archived,
+                    s.name AS school,c.name AS college,p.name AS program,
+                    (SELECT COUNT(*) FROM application_items i WHERE i.application_id=a.id) AS item_count,
+                    (SELECT COUNT(*) FROM application_items i WHERE i.application_id=a.id AND i.required=1 AND i.version_id IS NULL) AS missing
+             FROM applications a JOIN programs p ON p.id=a.program_id
+             JOIN colleges c ON c.id=p.college_id JOIN schools s ON s.id=c.school_id WHERE a.archived=0"""
+    params: list[Any] = []
+    if status:
+        sql += " AND a.status=?"
+        params.append(status)
+    if keyword:
+        sql += " AND (s.name LIKE ? OR c.name LIKE ? OR p.name LIKE ?)"
+        like = f"%{keyword[:60]}%"
+        params.extend([like, like, like])
+    sql += " ORDER BY COALESCE(a.deadline,'9999-12-31'),a.id DESC LIMIT 30"
+    rows = db.q(sql, params)
+    r.tracker.set_result(_current_tcid(), {"summary": f"已读取 {len(rows)} 份进行中的申请", "count": len(rows)})
+    return json.dumps(rows, ensure_ascii=False)
+
+
+def _t_read_schedule(days: int = 30, application_id: int = 0, include_done: bool = False) -> str:
+    r = _current
+    assert r is not None
+    days = min(365, max(1, int(days)))
+    today = datetime.now().astimezone().date()
+    filters = {
+        "from": str(today - timedelta(days=30)) + "T00:00",
+        "to": str(today + timedelta(days=days)) + "T23:59",
+        "include_done": include_done,
+    }
+    if application_id:
+        filters["application_id"] = int(application_id)
+    events = schedule_svc.list_events(filters)[:60]
+    out = [{"id": e["id"], "application_id": e.get("application_id"), "kind": e["kind"], "title": e["title"],
+            "starts_at": e["starts_at"], "ends_at": e.get("ends_at"), "done": e["done"],
+            "is_official": e["is_official"], "note": (e.get("note") or "")[:300],
+            "application": e.get("application")} for e in events]
+    r.tracker.set_result(_current_tcid(), {"summary": f"找到 {len(out)} 条近期日程（含近 30 天未完成事项）", "count": len(out)})
+    return json.dumps(out, ensure_ascii=False)
+
+
+def _t_read_materials_status(keyword: str = "", category: str = "") -> str:
+    r = _current
+    assert r is not None
+    if category and category not in mat_svc.CATEGORIES:
+        raise ValueError("未知的材料类别")
+    sql = """SELECT m.id,m.name,m.category,m.scope_type,m.notes,m.current_version_id,m.updated_at,
+                    v.original_name,v.ext,v.page_count,v.text_meta
+             FROM materials m LEFT JOIN material_versions v ON v.id=m.current_version_id WHERE 1=1"""
+    params: list[Any] = []
+    if category:
+        sql += " AND m.category=?"
+        params.append(category)
+    if keyword:
+        sql += " AND (m.name LIKE ? OR m.notes LIKE ?)"
+        like = f"%{keyword[:60]}%"
+        params.extend([like, like])
+    sql += " ORDER BY m.updated_at DESC,m.id DESC LIMIT 50"
+    rows = db.q(sql, params)
+    out = []
+    for row in rows:
+        meta = db.jloads(row.pop("text_meta", "{}"), {})
+        row["scope"] = mat_svc.scope_label(mat_svc.scopes_of(row["id"]))
+        row["has_file"] = bool(row.get("current_version_id"))
+        row["text_status"] = meta.get("status", "done") if row["has_file"] else "missing"
+        row.pop("current_version_id", None)
+        row["notes"] = (row.get("notes") or "")[:300]
+        out.append(row)
+    r.tracker.set_result(_current_tcid(), {"summary": f"已检查 {len(out)} 份材料", "count": len(out)})
+    return json.dumps(out, ensure_ascii=False)
+
+
+def _t_read_tasks(include_done: bool = False) -> str:
+    r = _current
+    assert r is not None
+    sql = "SELECT id,stage,title,description,status,due_date,application_id,notice_id,link_url FROM tasks"
+    if not include_done:
+        sql += " WHERE status<>'done'"
+    sql += " ORDER BY COALESCE(due_date,'9999-12-31'),sort_order,id LIMIT 100"
+    rows = db.q(sql)
+    r.tracker.set_result(_current_tcid(), {"summary": f"已读取 {len(rows)} 条阶段任务", "count": len(rows)})
+    return json.dumps(rows, ensure_ascii=False)
+
+
+def _t_read_workflow_context() -> str:
+    r = _current
+    assert r is not None
+    ctx = r.context
+    out: dict[str, Any] = {"page": ctx.get("page") or ""}
+    try:
+        if ctx.get("application_id"):
+            out["application"] = _application_detail(int(ctx["application_id"]))
+        if ctx.get("material_id"):
+            out["material"] = json.loads(_t_read_material(material_id=int(ctx["material_id"])))
+        if ctx.get("notice_id"):
+            n = _notice(int(ctx["notice_id"]))
+            if n:
+                r.facts["notices"][n["id"]] = n
+                out["notice"] = {k: n.get(k) for k in ("id", "title", "school", "college", "program", "stage", "year",
+                                                          "published_at", "apply_start", "apply_end", "conditions", "materials",
+                                                          "entry_url", "url", "summary", "fetched_at")}
+            else:
+                out["notice"] = {"error": "通知不存在"}
+        if ctx.get("event_id"):
+            event = db.q1("SELECT * FROM events WHERE id=?", (int(ctx["event_id"]),))
+            out["event"] = schedule_svc.event_dict(event) if event else {"error": "日程不存在"}
+    except (LookupError, ValueError, TypeError) as exc:
+        out["error"] = str(exc)
+    count = sum(k in out for k in ("application", "material", "notice", "event"))
+    r.tracker.set_result(_current_tcid(), {"summary": f"已读取当前页面上下文（{count} 个对象）" if count else "已读取当前页面信息", "count": count})
     return json.dumps(out, ensure_ascii=False)
 
 
@@ -385,17 +539,24 @@ def _t_compare(notice_id: int) -> str:
     )
 
 
-def _t_read_material(keyword: str) -> str:
+def _t_read_material(keyword: str = "", material_id: int = 0) -> str:
     r = _current
     assert r is not None
-    r.tool_progress(f"正在查找材料「{keyword}」…")
-    rows = db.q(
-        """SELECT m.id, m.name FROM materials m
-           WHERE m.name LIKE ? OR m.category LIKE ?
-              OR EXISTS(SELECT 1 FROM material_versions v WHERE v.material_id=m.id AND v.original_name LIKE ?)
-           ORDER BY (m.scope_type='general') DESC, m.updated_at DESC LIMIT 3""",
-        (f"%{keyword}%", f"%{keyword}%", f"%{keyword}%"),
-    )
+    material_id = material_id or int(r.context.get("material_id") or 0)
+    r.tool_progress(f"正在查找材料「{keyword or material_id}」…")
+    if material_id:
+        found = db.q("SELECT id,name FROM materials WHERE id=?", (material_id,))
+        rows = found
+    elif keyword:
+        rows = db.q(
+            """SELECT m.id, m.name FROM materials m
+               WHERE m.name LIKE ? OR m.category LIKE ?
+                  OR EXISTS(SELECT 1 FROM material_versions v WHERE v.material_id=m.id AND v.original_name LIKE ?)
+               ORDER BY (m.scope_type='general') DESC, m.updated_at DESC LIMIT 3""",
+            (f"%{keyword}%", f"%{keyword}%", f"%{keyword}%"),
+        )
+    else:
+        rows = []
     if not rows:
         r.tracker.set_result(_current_tcid(), {"summary": "材料库中没有找到匹配的材料", "count": 0})
         return json.dumps({"found": False, "message": "材料库中没有找到匹配的材料"}, ensure_ascii=False)
@@ -427,6 +588,31 @@ def build_tools():
         """读取学生档案：本科专业、成绩排名与分母、绩点、英语成绩、科研、竞赛、兴趣方向、地域偏好。"""
         return _t_read_profile()
 
+    @tool("read_workflow_context", parse_docstring=False)
+    def read_workflow_context() -> str:
+        """读取用户发起问题时的页面上下文，例如当前申请、材料、通知或日程。进入具体对象的问题应先调用。"""
+        return _t_read_workflow_context()
+
+    @tool("read_applications", parse_docstring=False)
+    def read_applications(application_id: int = 0, keyword: str = "", status: str = "") -> str:
+        """读取多校申请进度、填报字段、材料缺口和关联日程。application_id 可读取单份申请；也可按学校关键词或状态筛选。"""
+        return _t_read_applications(application_id, keyword, status)
+
+    @tool("read_schedule", parse_docstring=False)
+    def read_schedule(days: int = 30, application_id: int = 0, include_done: bool = False) -> str:
+        """读取近30天未完成事项及未来指定天数的日程，用于安排报名、材料、笔试面试和待录取确认。"""
+        return _t_read_schedule(days, application_id, include_done)
+
+    @tool("read_materials_status", parse_docstring=False)
+    def read_materials_status(keyword: str = "", category: str = "") -> str:
+        """检查材料库的名称、类别、适用范围、当前文件和文字解析状态，不读取正文。用于盘点材料和检查缺失。"""
+        return _t_read_materials_status(keyword, category)
+
+    @tool("read_tasks", parse_docstring=False)
+    def read_tasks(include_done: bool = False) -> str:
+        """读取保研各阶段的任务、完成状态和截止日期，用于制定今日或近期行动计划。"""
+        return _t_read_tasks(include_done)
+
     @tool("search_local_notices", parse_docstring=False)
     def search_local_notices(region: str = "", discipline: str = "", batch: str = "", keyword: str = "") -> str:
         """检索本机已缓存的高校保研通知。region 为省份（如“上海”），discipline 为学科（如“计算机科学与技术”），batch 可填“夏令营”或“预推免”。"""
@@ -443,16 +629,18 @@ def build_tools():
         return _t_compare(notice_id)
 
     @tool("read_material", parse_docstring=False)
-    def read_material(keyword: str) -> str:
-        """按名称或类别读取材料库中一份材料的文字内容，例如“个人陈述”“成绩单”。用于回答与材料内容有关的问题。"""
-        return _t_read_material(keyword)
+    def read_material(keyword: str = "", material_id: int = 0) -> str:
+        """按名称、类别或材料编号读取一份材料的文字内容，例如“个人陈述”“成绩单”。用于回答与材料内容有关的问题。"""
+        return _t_read_material(keyword, material_id)
 
     @tool("save_recommendation", parse_docstring=False)
     def save_recommendation(school: str, college: str, program: str, batch: str, reason: str, next_step: str) -> str:
         """记录一条院校定位建议。school 学校，college 学院，program 方向，batch 批次（夏令营/预推免），reason 匹配理由（你的判断），next_step 下一步行动。"""
         return _t_save_recommendation(school, college, program, batch, reason, next_step)
 
-    return {t.name: t for t in (read_profile, search_local_notices, verify_official_source, compare_requirements, read_material, save_recommendation)}
+    return {t.name: t for t in (read_profile, read_workflow_context, read_applications, read_schedule,
+                                read_materials_status, read_tasks, search_local_notices, verify_official_source,
+                                compare_requirements, read_material, save_recommendation)}
 
 
 _TOOLS: dict | None = None
@@ -489,14 +677,15 @@ def execute_tool(r: Run, name: str, args: dict | None = None) -> str:
 
 # ---------------------------------------------------------------- 智能体
 
-SYSTEM_PROMPT = """你是「保研全流程管理」的保研定位助手，中文回答。
-可用工具：search_local_notices（检索本地通知）、verify_official_source（核对官方原文）、compare_requirements（比对条件）、read_material（读取材料）、save_recommendation（记录建议）。
+SYSTEM_PROMPT = """你是「保研全流程管理」的全流程保研助手，中文回答。你既能做院校定位，也能协助档案完善、通知解读、多校申请、材料准备、日程规划和阶段任务。
+可用工具：read_profile（档案）、read_workflow_context（当前页面对象）、read_applications（申请与材料缺口）、read_schedule（日程）、read_materials_status（材料盘点）、read_tasks（阶段任务）、search_local_notices（通知检索）、verify_official_source（官网核对）、compare_requirements（条件比对）、read_material（材料正文）、save_recommendation（定位建议）。
 规则：
-1. 只根据工具返回的事实回答，不编造学校、学院、条件或截止时间。
-2. 涉及院校定位时，对你最终推荐的每个通知调用一次 save_recommendation 记录理由和下一步；必要时先调用 verify_official_source 核对原文。
-3. 回答要区分“官网明文条件”和“你的判断”；没有核对到原文或缺少证据的地方写“待核实”。
-4. 回答简洁、分条，每条写明学校、学院、方向、批次、理由和下一步。
-5. 与保研无关的问题简要回答即可。"""
+1. 涉及用户自己的档案、申请、材料、任务或日程时，先调用对应工具；只根据工具返回的事实描述现状，不编造学校、学院、条件、材料完成状态或截止时间。
+2. 用户从具体申请、材料、通知或日程进入时，先调用 read_workflow_context；问题涉及其他流程时再调用相应工具汇总。
+3. 涉及院校定位时，对最终推荐的每个通知调用一次 save_recommendation；必要时先核对官网原文。区分“官网明文条件”和“你的判断”，证据不足写“待核实”，不估算录取概率或承诺保底。
+4. 材料建议要区分“库中已有”“申请清单仍缺”和“建议补充”；修改、润色材料时保留事实，不虚构科研、奖项或经历。
+5. 制定计划时优先处理已逾期和最近截止的事项，给出具体、可执行的下一步；日程时间来自工具，未注明的时间不要自行编造。
+6. 默认用简短小标题和分条回答；简单问题直接回答。与保研无关的问题简要回答即可。"""
 
 
 def build_agent(snapshot=None):
@@ -633,7 +822,28 @@ def preflight(r: Run) -> list[Any]:
 
 
 def preflight_chat(r: Run) -> list[Any]:
-    return _seed_messages([("read_profile", {}, execute_tool(r, "read_profile", {}))])
+    """为普通问答准备当前页面与相关流程事实，模型仍可继续调用其他工具。"""
+    r.emit("phase", {"phase": "preflight", "label": "正在读取相关流程信息"})
+    calls: list[tuple[str, dict, str]] = [("read_profile", {}, execute_tool(r, "read_profile", {}))]
+    if any(r.context.get(k) for k in ("application_id", "material_id", "notice_id", "event_id")):
+        calls.append(("read_workflow_context", {}, execute_tool(r, "read_workflow_context", {})))
+    q = r.question
+    related: list[tuple[str, dict]] = []
+    if re.search(r"申请|投递|进度|院校.*准备|接下来|今天.*做", q):
+        related.append(("read_applications", {}))
+    if re.search(r"日程|截止|面试|笔试|时间|接下来|今天.*做|计划", q):
+        related.append(("read_schedule", {"days": 45}))
+    if re.search(r"材料.*(齐|缺|准备|盘点)|哪些材料|材料库", q):
+        related.append(("read_materials_status", {}))
+    if re.search(r"任务|阶段|接下来|今天.*做|计划", q):
+        related.append(("read_tasks", {}))
+    existing = {name for name, _args, _out in calls}
+    for name, args in related:
+        if name not in existing:
+            r.check_cancel()
+            calls.append((name, args, execute_tool(r, name, args)))
+            existing.add(name)
+    return _seed_messages(calls)
 
 
 # ---------------------------------------------------------------- 建议汇总
@@ -836,17 +1046,40 @@ def _run(r: Run, snapshot=None) -> None:
             _current = None
 
 
-def start_run(kind: str, question: str, parent_run_id: str | None = None, *, snapshot=None) -> dict:
+def normalize_context(value: Any) -> dict:
+    if value in (None, ""):
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("context 必须是对象")
+    out: dict[str, Any] = {}
+    page = value.get("page")
+    if page is not None:
+        if page not in ("home", "profile", "notices", "materials", "applications", "schedule"):
+            raise ValueError("未知的 AI 上下文页面")
+        out["page"] = page
+    for key in ("application_id", "material_id", "notice_id", "event_id"):
+        raw = value.get(key)
+        if raw in (None, ""):
+            continue
+        if type(raw) is not int or raw <= 0:
+            raise ValueError(f"{key} 必须是正整数")
+        out[key] = raw
+    return out
+
+
+def start_run(kind: str, question: str, parent_run_id: str | None = None, *, snapshot=None,
+              context: dict | None = None) -> dict:
     global _current
+    context = normalize_context(context)
     with _run_lock:
         if _current is not None:
             raise RuntimeError("已有 AI 任务正在运行，请等待其结束或先停止")
         run_id = f"r_{uuid.uuid4().hex[:16]}"
         db.execute(
-            "INSERT INTO ai_runs(id, kind, question, status, model, parent_run_id, created_at) VALUES(?,?,?, 'running', ?, ?, ?)",
-            (run_id, kind, question, "", parent_run_id, db.now_iso()),
+            "INSERT INTO ai_runs(id, kind, question, status, model, parent_run_id, context, created_at) VALUES(?,?,?, 'running', ?, ?, ?, ?)",
+            (run_id, kind, question, "", parent_run_id, db.jdumps(context), db.now_iso()),
         )
-        r = Run(run_id, kind, question, parent_run_id)
+        r = Run(run_id, kind, question, parent_run_id, context)
         _current = r
     t = threading.Thread(target=_run, args=(r, snapshot), name=f"byq-ai-{run_id[:8]}", daemon=True)
     t.start()
@@ -869,6 +1102,7 @@ def run_detail(run_id: str, after: int = 0) -> dict:
     run = db.q1("SELECT * FROM ai_runs WHERE id=?", (run_id,))
     if not run:
         raise LookupError("运行记录不存在")
+    run["context"] = db.jloads(run.get("context"), {})
     events = db.q("SELECT seq, type, data, ts FROM ai_events WHERE run_id=? AND seq>? ORDER BY seq", (run_id, after))
     for e in events:
         e["data"] = db.jloads(e["data"], {})
@@ -882,6 +1116,7 @@ def run_detail(run_id: str, after: int = 0) -> dict:
 def history(limit: int = 30, offset: int = 0) -> list[dict]:
     rows = db.q("SELECT * FROM ai_runs ORDER BY created_at DESC, rowid DESC LIMIT ? OFFSET ?", (limit, offset))
     for r in rows:
+        r["context"] = db.jloads(r.get("context"), {})
         r["recommendation_count"] = db.q1("SELECT COUNT(*) AS n FROM ai_recommendations WHERE run_id=?", (r["id"],))["n"]
     return rows
 

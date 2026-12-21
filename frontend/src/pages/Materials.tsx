@@ -8,6 +8,7 @@ import type { Material, MaterialVersion } from '../lib/types'
 import { Callout, Confirm, Empty, Field, Loading, Modal, Segmented, Tabs, Tag, useToast } from '../components/ui'
 import { PdfViewer, usePanel } from '../components/PdfViewer'
 import { useApp } from '../state'
+import { AskAiButton } from '../components/AskAiButton'
 
 // ---------------------------------------------------------------- 类型与常量
 
@@ -1180,6 +1181,11 @@ export default function Materials() {
           <div className="page-desc">通用材料可以用于任何申请；专用材料绑定到学校，只在该校的申请里出现。解析与 OCR 都在本机完成。</div>
         </div>
         <div className="page-actions">
+          <AskAiButton
+            question={selected ? '请读取当前材料，概括主要内容并检查表达、事实一致性和可改进之处。不要虚构经历。' : '请盘点我的材料库，结合进行中的申请检查材料缺口，并给出准备顺序。'}
+            context={{ page: 'materials', ...(selected ? { material_id: selected } : {}) }}
+            label={selected ? '分析当前材料' : '问 AI'}
+          />
           <button className="btn primary" onClick={() => fileRef.current?.click()}>
             <Upload size={14} /> 导入材料
           </button>
