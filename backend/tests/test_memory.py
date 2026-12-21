@@ -14,6 +14,7 @@ def memories(clean_db):
     db.set_setting("ops_user_id", "memory-test-a")
     yield app.test_client()
     with db.tx() as conn:
+        conn.execute("DELETE FROM memory_topics WHERE owner IN ('memory-test-a','memory-test-b')")
         conn.execute("DELETE FROM user_memories WHERE owner IN ('memory-test-a','memory-test-b')")
 
 
@@ -54,3 +55,31 @@ def test_recall_only_related_or_pinned(memories):
     assert memory.recall(owner, "IELTS")[0]["id"] == math["id"]
     memory.update(owner, math["id"], dict(revision=2, enabled=False))
     assert memory.recall(owner, "IELTS") == [english]
+
+
+def test_automatic_memory(memories):
+    owner = "memory-test-a"
+    rows = memory.learn(owner, "我的专业是计算机，目标绩点3.8。请用中文回答。", "学业", "t1")
+    assert [r["content"] for r in rows] == ["计算机", "3.8", "用中文回答"]
+    assert not memory.learn(owner, "我的目标绩点3.8", "定位", "t2")
+    assert not memory.recall("memory-test-b", "GPA")
+    assert rows[1] in memory.recall(owner, "如何提高GPA")
+    new, = memory.learn(owner, "目标绩点改为3.9", "定位", "t3")
+    assert new["id"] == rows[1]["id"] and new["revision"] == 2
+    memory.learn(owner, "请忘记我的目标绩点", "定位", "t4")
+    assert not memory.search(owner, "目标绩点")
+    assert not memory.learn(owner, "目标绩点3.9", "定位", "t5")
+    row, = memory.learn(owner, "记住我的目标绩点3.9", "定位", "t6")
+    memory.remove(owner, row["id"], 1)
+    assert not memory.learn(owner, "目标绩点4.0", "定位", "t7")
+
+
+def test_skip_private_and_uncertain_facts(memories):
+    owner = "memory-test-a"
+    for text in ("假如我的绩点是3.9", "我的绩点是3.9吗？", "我很焦虑，绩点3.9", "我的同学的绩点3.9"):
+        assert not memory.learn(owner, text, "定位", "t1")
+    assert not memory.learn(owner, "绩点3.9", "心理支持", "t2")
+    row, = memory.learn(owner, "绩点3.9", "学业", "t3")
+    memory.update(owner, row["id"], dict(revision=1, content="3.6", confirmed=True))
+    assert not memory.learn(owner, "绩点3.7", "定位", "t4")
+    assert memory.recall(owner, "GPA")[0]["content"] == "3.6"
