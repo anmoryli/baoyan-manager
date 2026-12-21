@@ -32,7 +32,7 @@ def pairs(text, label):
 
 # 等级和百分制共用校方换算表，等级只做精确匹配。
 LEVEL = re.compile(r"[A-F][+-]?|优秀?|良好?|中等?|及格|不及格")
-PASS = {"通过", "合格", "P", "免修"}
+PASS = {"CR", "通过", "合格", "P", "免修"}
 FAIL = {"不合格", "不通过", "未通过", "NP"}
 
 
@@ -52,7 +52,8 @@ def grades(rows, rule):
             continue
         credit = num(row.get("credit"), name + "学分")
         raw = str(row.get("score", "")).strip()
-        level = LEVEL.fullmatch(raw)
+        point_only = raw == "绩点制"
+        level = point_only or LEVEL.fullmatch(raw)
         binary = raw in PASS or raw in FAIL
         score = None if binary or level else num(raw, name + "成绩", 100)
         if score is None:
@@ -71,6 +72,8 @@ def grades(rows, rule):
                 point = next((v for k, v in bands if score >= k), None)
                 if point is None or point > scale:
                     raise ValueError(f"{name} {raw} 分缺有效换算区间，请补录绩点或修改换算表")
+        if point_only:
+            earned_credit = point is not None and point > 0
         line.update(earned=earned_credit, missing=bool(level and point is None))
         key = row.get("code") or ("独立课程", i)
         attempt = num(row.get("attempt") or 1, "修读次数")

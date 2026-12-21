@@ -25,7 +25,7 @@ def transcript():
     if len(raw) > 20 * 1024**2:
         raise ValueError("单个文件上限为 20 MB")
     try:
-        return ok(parse_transcript(upload.filename, raw))
+        return ok(parse_transcript(upload.filename, raw, owner=owner()))
     except ValueError:
         raise
     except Exception as exc:

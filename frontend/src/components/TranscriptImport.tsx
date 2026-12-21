@@ -12,7 +12,8 @@ export const courseIdentity=(d:Record<string,any>)=>[d.term,d.code||d.name,d.att
 function issue(d:Course) {
   if(!d.name?.trim()||!d.term?.trim())return '请补齐课程名和学期'
   if(!d.credit?.trim()||!(Number(d.credit)>=0))return '请检查学分'
-  if(!/^(?:[A-F][+-]?|优秀?|良好?|中等?|及格|不及格|P|NP|合格|不合格|通过|未通过|不通过|免修)$/.test(d.score)&&(!d.score?.trim()||!(Number(d.score)>=0&&Number(d.score)<=100)))return '请核对百分制或等级成绩'
+  if(d.score==='绩点制'&&!d.gpa?.trim())return '请核对原件绩点'
+  if(!/^(?:绩点制|[A-F][+-]?|优秀?|良好?|中等?|及格|不及格|CR|P|NP|合格|不合格|通过|未通过|不通过|免修)$/.test(d.score)&&(!d.score?.trim()||!(Number(d.score)>=0&&Number(d.score)<=100)))return '请核对百分制或等级成绩'
   if(d.attempt&&(!Number.isInteger(Number(d.attempt))||Number(d.attempt)<1))return '修读次数请填正整数'
   if(d.gpa&&!(Number(d.gpa)>=0))return '请检查绩点'
   return ''

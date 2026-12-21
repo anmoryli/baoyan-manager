@@ -44,7 +44,8 @@ def test_csv_review():
     raw="课程名称,学期,课程代码,学分,成绩,绩点\n数学,大一,MA,3,90,4\n英语,大一,EN,2,良好,\n美术,大一,AR,,81,3".encode()
     rows=parse_transcript("a.csv",raw)["rows"]
     assert rows[0]["code"]=="MA" and "review" not in rows[0]
-    assert "成绩" in rows[1]["review"] and "缺学分" in rows[2]["review"]
+    assert rows[1]["score"] == "良好" and "review" not in rows[1]
+    assert "缺学分" in rows[2]["review"]
 
 
 def test_labeled_and_missing_score():
@@ -97,3 +98,40 @@ def test_rotated_ruled_transcript():
     for row in rows:
         assert row["term"] == "2024-2025学年第1学期"
         assert [row[k] for k in ("category", "credit", "score", "gpa")] == ["必修", "1.5", "92.5", "4.0"]
+
+
+def test_english_grade_and_quarter_layout():
+    raw = "Term,Course Code,Course Title,Units,Final Grade\nFall 2025,CS1,Data Science,.5,A-".encode()
+    row, = parse_transcript("sample.csv",raw)["rows"]
+    assert (row["term"],row["name"],row["credit"],row["score"]) == ("Fall 2025","Data Science","0.5","A-")
+    with pymupdf.open() as doc:
+        page(doc,[["SPRING 2025"],["MATH 123 CALCULUS 4.0 3.7"],["QTR ATTEMPTED: 4.0 GPA: 3.7"]])
+        row, = parse_transcript("sample.pdf",doc.tobytes())["rows"]
+    assert row["gpa"]=="3.7" and row["score"]=="绩点制" and row["name"]=="CALCULUS"
+
+
+def test_semesters_share_course_name():
+    raw = ",第一学期,,第二学期,\n课程名称,学分,成绩,学分,成绩\n算法,2,85,3,90".encode()
+    rows = parse_transcript("split.csv",raw)["rows"]
+    assert [(x["term"],x["score"]) for x in rows]==[("第一学期","85"),("第二学期","90")]
+
+
+def test_local_model_only_sees_header(clean_db, monkeypatch):
+    from byq.services import assistant_stream, model_profiles
+    owner = "local-transcript"
+    item = model_profiles.save(owner, dict(name="本机", model="demo", base_url="http://127.0.0.1:8888"))
+    model_profiles.select(owner, item["id"])
+    seen = []
+
+    async def complete(cfg, messages, tools, receive):
+        seen.append(messages[-1]["content"])
+        receive('["term","name","score","credit"]')
+
+    monkeypatch.setattr(assistant_stream, "complete", complete)
+    raw = "学期,课程名称,综合考评,学分\n大一,数据结构,92,3".encode()
+    row, = parse_transcript("test.csv", raw, owner=owner)["rows"]
+    assert row["credit"]=="3" and row["score"]=="92"
+    assert len(seen)==1 and "综合考评" in seen[0] and "数据结构" not in seen[0]
+    model_profiles.select(owner, "default")
+    parse_transcript("test.csv", raw, owner=owner)
+    assert len(seen)==1
