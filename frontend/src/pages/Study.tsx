@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api, fileUrl } from '../lib/api'
 import { requireCurrentPolicies } from '../lib/planning'
-import { batchGrowth, deleteGrowth, listGrowth, saveGrowth, type GrowthRecord } from '../lib/growth'
+import { deleteGrowth, listGrowth, saveGrowth, type GrowthRecord } from '../lib/growth'
 import { Modal, useToast } from '../components/ui'
-import GrowthImport from '../components/GrowthImport'
+import TranscriptImport, { courseIdentity as identity } from '../components/TranscriptImport'
 import '../styles/study.css'
 
 type Data = Record<string, any>
@@ -34,7 +34,6 @@ const hints:Record<string,string> = {
   claim:'提交、补交和复核中的成果计入预测。预估分乘以三个系数，未填按 1。核准后直接用校方实分。',
   studySnapshot:'保存当前筛选范围、规则、课程、成果、资格和计算结果。旧方案保留保存时的内容。'
 }
-const identity = (d:Data) => [d.term,d.code || d.name,d.attempt || '1'].join('|')
 const numeric=['credit','gpa','attempt','total','place','target','current','value','level','author','role','weight','bonusWeight','pass','scale','cap','remaining','graduate','official']
 const summary=(d:Data,key:string)=>Object.entries(fields[key]).filter(([k])=>d[k]!==undefined&&d[k]!=='').map(([k,v])=>v+' '+d[k]).join('　')
 
@@ -67,7 +66,6 @@ export default function Study() {
   const [category,setCategory] = useState('')
   const [draft,setDraft] = useState<Data|null>(null)
   const [editing,setEditing] = useState<Row>()
-  const [preview,setPreview] = useState<Data[]>([])
   const [error,setError] = useState('')
   const [result,setResult] = useState<Data>()
   const [busy,setBusy] = useState(false)
@@ -122,7 +120,7 @@ export default function Study() {
   }
   async function run(fn:()=>Promise<unknown>){
     setBusy(true)
-    try {await fn();setDraft(null);setPreview([]);await reload();toast.push('记录已更新','ok')}
+    try {await fn();setDraft(null);await reload();toast.push('记录已更新','ok')}
     catch(e:any){toast.push(e.message,'err')}
     finally {setBusy(false)}
   }
@@ -130,8 +128,6 @@ export default function Study() {
   function save(){
     if(!draft)return
     run(async()=>{
-      const required:Record<string,string[]>={course:['name','term','credit','score'],candidate:['name','credit','score'],rank:['date','place','total'],
-        threshold:['name','target'],claim:['name','batch'],studyRule:['scale','weight','bonusWeight','pass'],studySnapshot:['name','date']}
       for(const k of required[kind])if(!String(draft[k]??'').trim())throw new Error('请填写'+fields[kind][k])
       let data=draft
       if(kind==='course'&&courses.some(r=>r.id!==editing?.id&&identity(r.data)===identity(draft)))throw new Error('课程已存在，请修改原成绩或填写新的修读次数')
@@ -152,61 +148,44 @@ export default function Study() {
       await saveGrowth(kind,data.name||(kind==='rank'?data.scope+' · '+data.date:tabs[kind]),data,editing)
     })
   }
-  // 重导时按学期、课程和次数对照原记录，逐项确认覆盖。
-  function compare(imported:Data[]){
-    setPreview(imported.map(d=>{
-      const existing=courses.find(r=>identity(r.data)===identity(d))
-      const before=existing?.data
-      const changes=Object.keys(course).filter(k=>k!=='source'&&d[k]&&before?.[k]!==d[k])
-      return {data:d,existing,selected:!existing&&!d.ocr&&!!d.credit&&!!d.score,note:existing?
-        changes.map(k=>fields.course[k]+' '+(before?.[k]||'空')+' → '+d[k]).join('，')||'重复':'新增'}
-    }))
-  }
-  function commitImport(){
-    run(async()=>{
-      const seen=new Set<string>()
-      const items=preview.filter(p=>p.selected).map(({data,existing})=>{
-        const id=identity(data)
-        if(seen.has(id))throw new Error('本批存在重复课程：'+data.name)
-        seen.add(id)
-        const merged={...existing?.data,...Object.fromEntries(Object.entries(data).filter(([,v])=>v!==''))}
-        if(existing&&merged.score!==existing.data.score&&!data.gpa)merged.gpa=''
-        for(const k of ['term','name','credit','score'])if(!merged[k])throw new Error((merged.name||'课程')+' 缺少'+fields.course[k])
-        return {kind:'course',title:merged.name,data:merged,id:existing?.id,revision:existing?.revision}
-      })
-      if(!items.length)throw new Error('请勾选要写入的课程')
-      await batchGrowth(items)
-    })
-  }
+  const required:Record<string,string[]>={course:['name','term','credit','score'],candidate:['name','credit','score'],rank:['date','place','total'],
+    threshold:['name','target'],claim:['name','batch'],studyRule:['scale','weight','bonusWeight','pass'],studySnapshot:['name','date']}
   const readonly=kind==='studySnapshot'&&!!editing
   const setField=(key:string,value:string)=>setDraft({...draft,[key]:value})
   return <div className="main-inner study-page">
-    <div className="page-head"><div><h1>学业与推免测算</h1><div className="page-desc">{term||'全部学期'} · {category||'全部课程'} · {rule.batch||'全部申报批次'}</div></div>
-      <div className="page-actions"><Link className="btn" to="/growth?tab=policy">学校政策</Link><Link className="btn" to="/growth?tab=coach">AI 助手</Link><button className="btn" onClick={()=>setParams({tab:'studySnapshot'})}>方案对比</button></div>
+    <div className="page-head"><h1>学业与推免</h1><Link className="btn" to="/growth?tab=policy">学校政策</Link></div>
+    <nav className="st-tabs">{Object.entries(tabs).map(([k,v])=><button key={k} aria-current={kind===k?'page':undefined} onClick={()=>setParams({tab:k})}>{v}</button>)}</nav>
+    {error&&<p role="alert" className="st-goal">{error} {kind!=='studyRule'&&<Link to="/study?tab=studyRule">查看计算规则</Link>}</p>}
+    <div className="st-toolbar">
+      {kind==='course'?<TranscriptImport courses={courses} onSaved={async()=>{setTerm('');setCategory('');await reload()}}/>:
+        <p>{hints[kind]}</p>}
+      {!(kind==='studyRule'&&ruleRow)&&<button className="btn" disabled={kind==='studySnapshot'&&!result} onClick={()=>begin()}>
+        {({course:'手动添加',rank:'录入排名',candidate:'添加候选课',studyRule:'配置规则',threshold:'添加条件',claim:'申报成果',studySnapshot:'保存当前方案'} as Data)[kind]}</button>}
     </div>
-    {error&&<p role="alert" className="st-goal">{error}</p>}
-    {result&&<Overview result={result} rule={rule}/>}
-    <nav className="st-tabs">{Object.entries(tabs).map(([k,v])=><button key={k} aria-current={kind===k?'page':undefined} onClick={()=>{setParams({tab:k});setPreview([])}}>{v}</button>)}</nav>
-    <div className="st-toolbar"><p>{hints[kind]}</p>
-      <button className="btn primary" disabled={kind==='studySnapshot'&&!result} onClick={()=>begin(kind==='studyRule'?ruleRow:undefined)}>{kind==='studyRule'?'配置规则':kind==='studySnapshot'?'保存当前方案':'新增记录'}</button>
-    </div>
-    {kind==='course'&&<>
-      <div className="st-toolbar">
-        <div>{[['term','全部学期'],['category','全部类别']].map(([k,label])=><select key={k} aria-label={label} value={k==='term'?term:category} onChange={e=>(k==='term'?setTerm:setCategory)(e.target.value)}>
-          <option value="">{label}</option>{Array.from(new Set(courses.map(r=>r.data[k]).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}
-        </select>)}</div>
-        <GrowthImport fields={course} onRows={compare}/>
-      </div>
-      {result?.terms.map((t:Data)=><div className="st-trend" key={t.name}><span>{t.name}</span><meter min="0" max={rule.scale} value={t.gpa??0}/>绩点 {t.gpa??'—'}　均分 {t.avg??'—'}</div>)}
+    {kind==='course'&&!courses.length&&<p className="st-empty">上传学校发的 PDF、扫描件、图片、Excel（.xlsx）或 CSV，自动识别课程、学分和成绩。</p>}
+    {((kind==='course'&&courses.length>0)||term||category)&&<div className="st-toolbar">
+      {kind==='course'?<div>{[['term','全部学期'],['category','全部类别']].map(([k,label])=><select key={k} aria-label={label} value={k==='term'?term:category} onChange={e=>(k==='term'?setTerm:setCategory)(e.target.value)}>
+        <option value="">{label}</option>{Array.from(new Set(courses.map(r=>r.data[k]).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}
+      </select>)}　{visible.length} 门</div>:term||category?<p>测算范围 · {term||'全部学期'} · {category||'全部类别'}</p>:null}
+      {(term||category)&&<button className="btn" onClick={()=>{setTerm('');setCategory('')}}>清除筛选</button>}
+    </div>}
+    {kind==='course'&&result&&visible.length>0&&<>
+      <section className="st-hero">
+        <div>平均绩点<strong>{result.base.gpa??'—'}</strong></div>
+        <div>加权均分<strong>{result.base.avg??'—'}</strong></div>
+        <div>已修学分<strong>{result.base.earned}</strong></div>
+      </section>
+      {result.terms.length>1&&<details><summary>各学期成绩</summary>{result.terms.map((t:Data)=><div className="st-trend" key={t.name}><span>{t.name}</span><meter min="0" max={rule.scale} value={t.gpa??0}/>绩点 {t.gpa??'—'}　均分 {t.avg??'—'}</div>)}</details>}
     </>}
-    {kind==='rank'&&result?.history.map((h:Data,i:number)=><div key={i} className="st-trend"><span>{h.scope} · {h.date}</span><meter max="100" value={h.percent??0}/>{h.percent==null?'并列待核对':'前 '+h.percent+'%'}</div>)}
-    {!rows.length&&<p className="st-empty">{kind==='rank'?'请补录官方排名':kind==='studyRule'?summary(defaults,kind):'暂无记录，可从上方新增。'}</p>}
+    {['candidate','studySnapshot'].includes(kind)&&result&&<Overview result={result} rule={rule}/>}
+    {kind==='rank'&&result&&result.history.length>1&&<details><summary>排名变化</summary>{result.history.map((h:Data,i:number)=><div key={i} className="st-trend"><span>{h.scope} · {h.date}</span><meter max="100" value={h.percent??0}/>{h.percent==null?'并列待核对':'前 '+h.percent+'%'}</div>)}</details>}
+    {kind==='studyRule'&&!ruleRow&&<p className="st-empty">{summary(defaults,kind)}</p>}
     {rows.map((r,i)=>{
       const line=result?.base.details[i]
       const d=r.data
       return <article key={r.id}>
-        <div><strong>{r.title}</strong><p>{summary(d,kind)}</p>
-          {kind==='course'&&line&&<b>{line.reason||'绩点 '+line.gpa+' · 绩点积 '+line.points}</b>}
+        <div><strong>{r.title}</strong><p>{kind==='course'?[d.term,d.category,d.credit+' 学分','成绩 '+d.score,d.attempt>1?'第 '+d.attempt+' 次修读':''].filter(Boolean).join(' · '):summary({...d,name:''},kind)}</p>
+          {kind==='course'&&line&&<b>{line.reason||(line.gpa==null?'仅计学分':'绩点 '+line.gpa+' · 绩点积 '+line.points)}</b>}
           {kind==='course'&&d.materialId&&<a download href={fileUrl('/api/materials/'+d.materialId+'/file?version='+d.versionId)}> 下载原成绩单</a>}
           {d.policyId&&<Link to={'/growth?tab=policy&id='+d.policyId}> 查看条款</Link>}
           {d.achievementId&&<Link to={'/projects?id='+d.achievementId}> 回查成果</Link>}
@@ -221,7 +200,7 @@ export default function Study() {
             <p>{d.result.scenarios.map((s:Data)=>s.label+' '+(s.metrics.综合分??'—')+' · '+s.check.state).join('　')}</p>
           </>}
         </div>
-        <Link className="btn" to={'/growth?tab=coach&select='+r.id}>问 AI</Link><button className="btn" onClick={()=>begin(r)}>{kind==='studySnapshot'?'查看':'编辑'}</button>
+        <Link className="btn" to={'/ai?role=学业分析&select='+r.id}>问 AI</Link><button className="btn" onClick={()=>begin(r)}>{kind==='studySnapshot'?'查看':'编辑'}</button>
       </article>
     })}
 
@@ -235,7 +214,7 @@ export default function Study() {
         <p>{summary(draft.payload.rule,'studyRule')}</p>
         {['course','candidate','rank','threshold','claim'].map(k=><details key={k}><summary>{tabs[k]}</summary>{draft.payload[k].map((v:Data,i:number)=><p key={i}>{summary(v,k)}</p>)}</details>)}
       </div>:<>
-        <p>{hints[kind]}</p>
+        {kind==='course'&&<p>{hints.course}</p>}
         {['studyRule','threshold'].includes(kind)&&<select aria-label="引用政策" value={byKind('policy').some(p=>p.id===draft.policyId&&p.revision===draft.policyRevision)?draft.policyId:''} onChange={e=>{
           const p=byKind('policy').find(r=>String(r.id)===e.target.value)
           setDraft({...draft,policyId:p?.id,policyRevision:p?.revision,
@@ -246,24 +225,13 @@ export default function Study() {
           const r=byKind('achievement').find(r=>String(r.id)===e.target.value)
           if(r)setDraft({...draft,...fromAchievement(r)})
         }}><option value="">从成果中心选择</option>{byKind('achievement').map(r=><option value={r.id} key={r.id}>{r.title}</option>)}</select>}
-        <div className="st-grid">{Object.entries(fields[kind]).map(([k,label])=><label key={k}>{label}
+        <div className="st-grid">{Object.entries(fields[kind]).sort(([a],[b])=>Number(required[kind].includes(b))-Number(required[kind].includes(a))).map(([k,label])=><label key={k}>{label}{required[kind].includes(k)&&' *'}
           {choices[k]?<select value={draft[k]??choices[k][0]} onChange={e=>setField(k,e.target.value)}>
             {choices[k].map(v=><option key={v}>{v}</option>)}</select>:
           <input type={numeric.includes(k)?'number':['date','deadline'].includes(k)?'date':'text'} step="any" value={draft[k]??''}
             placeholder={k==='mapping'?'例如 90=4,80=3,70=2,60=1,0=0':k==='caps'?'例如 竞赛=6,科研=5':''} onChange={e=>setField(k,e.target.value)}/>}
         </label>)}</div>
       </>)}
-    </Modal>
-    <Modal open={preview.length>0} title="逐行核对成绩" wide onClose={()=>setPreview([])} footer={<button className="btn primary" disabled={busy} onClick={commitImport}>写入选中课程</button>}>
-      {preview.map(({data,selected,note},i)=><details key={i} open={!data.credit||!data.score}>
-        <summary><input type="checkbox" checked={selected} onChange={e=>setPreview(preview.map((p,j)=>i===j?{...p,selected:e.target.checked}:p))}/>
-          {data.name} · {note} · {data.source} {!data.credit&&'请补学分'} {data.score==='通过'&&'仅计毕业学分'} {data.code&&courses.some(r=>r.data.code===data.code)&&'同代码课程，核对重修次数'}</summary>
-        <div className="st-grid">{Object.entries(course).map(([k,label])=><label key={k}>{label}<input value={data[k]||''} onChange={e=>{
-          const next={...data,[k]:e.target.value}
-          const existing=courses.find(r=>identity(r.data)===identity(next))
-          setPreview(preview.map((p,j)=>j===i?{...p,data:next,existing,note:existing?'更新原记录':'新增'}:p))
-        }}/></label>)}</div>
-      </details>)}
     </Modal>
   </div>
 }
