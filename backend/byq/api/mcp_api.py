@@ -29,4 +29,3 @@ def authorize():
 def preview():
     data = body()
     return ok(preview=client.preview(owner(),data.get("name"),data.get("arguments")))
-

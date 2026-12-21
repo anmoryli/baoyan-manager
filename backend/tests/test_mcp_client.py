@@ -109,4 +109,3 @@ def test_cancel(endpoint):
 def test_block_unsafe_endpoint(url):
     with pytest.raises(ValueError):
         mcp.discover("user",dict(name="错误地址",url=url))
-

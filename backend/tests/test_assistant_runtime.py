@@ -1,0 +1,156 @@
+"""用真实回环 HTTP 和 SSE 测试模型与工具，测试不会访问公网。"""
+import json
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from uuid import uuid4
+
+import pytest
+
+from byq import db
+from byq.services import model_profiles
+from tests.test_mcp_client import endpoint, enable
+
+
+@pytest.fixture
+def local_model(client, clean_db):
+    owner = uuid4().hex
+    db.set_setting("ops_user_id", owner)
+    requests = []
+    wait = threading.Event()
+
+    class Model(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            requests.append((self.headers, body))
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.end_headers()
+
+            def frame(**delta):
+                data = json.dumps({"choices": [{"delta": delta}]})
+                self.wfile.write(f"data: {data}\n\n".encode())
+                self.wfile.flush()
+
+            if body.get("tools") and body["messages"][-1]["role"] != "tool":
+                name = body["tools"][0]["function"]["name"]
+                frame(tool_calls=[dict(index=0, id="test", function=dict(name=name, arguments='{"q":"'))])
+                frame(tool_calls=[dict(index=0, function=dict(arguments='目录"}'))])
+            else:
+                frame(content="已收到")
+                if "暂停" in body["messages"][-1]["content"]:
+                    wait.wait(6)
+            self.wfile.write(b"data: [DONE]\n\n")
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Model) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}/v1"
+        item = client.post("/api/models", json=dict(name="本机", model="demo", base_url=base, mode="native")).json["item"]
+        client.post("/api/models/select", json={"id": item["id"]})
+        try:
+            yield owner, requests
+        finally:
+            wait.set()
+            server.shutdown()
+
+
+def prepare(client, role="学业分析", question="绩点", **kwargs):
+    result = client.post("/api/assistant/preview", json=dict(role=role, question=question, **kwargs))
+    assert result.status_code == 200, result.json
+    return dict(result.json["preview"], consent=True)
+
+
+def send(client, **kwargs):
+    result = client.post("/api/assistant/runs", json=prepare(client, **kwargs))
+    assert result.status_code == 200, result.json
+    return "/api/assistant/runs/" + result.json["id"]
+
+
+def until(client, path, condition=lambda row: row["status"] != "running"):
+    for _ in range(125):
+        result = client.get(path).json
+        if condition(result):
+            return result
+        time.sleep(.025)
+    pytest.fail(str(result))
+
+
+def test_model_switch_and_memory(client, local_model):
+    owner, received = local_model
+    client.post("/api/memory", json=dict(title="绩点目标", content="希望达到 3.75", confirmed=True))
+    for role in ("学业分析", "保研定位", "成长助手"):
+        assert "3.75" in prepare(client, role, memory=True)["text"]
+    assert "3.75" not in prepare(client, "心理支持")["text"]
+    assert client.post("/api/assistant/preview", json=dict(role="心理支持", question="你好", tools=["个人档案"])).status_code == 403
+    row = until(client, send(client, memory=True))
+    assert row["answer"] == "已收到" and not received[0][0].get("Authorization")
+    assert "3.75" in received[0][1]["messages"][-1]["content"]
+    assert "已收到" in prepare(client, thread=row["thread"])["text"]
+    db.set_setting("ops_user_id", "other")
+    assert not client.get("/api/assistant").json["items"]
+    assert client.get("/api/assistant/runs/" + row["id"]).status_code == 404
+    assert client.get("/api/models").json["selected"] == "default"
+
+
+def test_cancel_during_stream(client, local_model):
+    path = send(client, question="暂停")
+    until(client, path, lambda r: bool(r["answer"]))
+    assert client.post(path, json={"stop": True}).status_code == 200
+    row = until(client, path)
+    assert row["status"] == "cancelled" and row["answer"] == "已收到"
+    assert until(client, send(client))["status"] == "done"
+
+
+def test_tool_consent(client, local_model, endpoint):
+    owner, received = local_model
+    url, _, called, _ = endpoint
+    enable(owner, url)
+    path = send(client, mcp=True)
+    req = until(client, path, lambda t: t.get("pending"))["pending"]
+    assert not called.is_set() and req["arguments"] == {"q": "目录"}
+    assert client.post(path, json=dict(ticket="other", approved=True)).status_code == 409
+    assert client.post(path, json=dict(ticket=req["ticket"], approved=True)).status_code == 200
+    assert until(client, path)["status"] == "done"
+    assert called.is_set() and "竞赛" in received[-1][1]["messages"][-1]["content"]
+
+
+def test_stop_during_permission_request(client, local_model, endpoint):
+    owner, _ = local_model
+    url, _, called, _ = endpoint
+    enable(owner, url)
+    path = send(client, mcp=True)
+    req = until(client, path, lambda t: t.get("pending"))["pending"]
+    assert client.post(path, json={"stop": True}).status_code == 200
+    assert until(client, path)["status"] == "cancelled"
+    assert client.post(path, json=dict(ticket=req["ticket"], approved=True)).status_code == 404
+    assert not called.is_set()
+
+
+def test_role_previews(client, local_model):
+    roles = client.get("/api/assistant").json["roles"]
+    for role, tools in roles.items():
+        data = prepare(client, role=role, tools=tools)
+        assert data["sources"] == tools
+    _, received = local_model
+    assert not received
+
+
+def test_model_credentials_and_revocation(client, local_model, monkeypatch):
+    owner, _ = local_model
+    secrets = {}
+
+    def credential(action, user, item, secret=""):
+        if action == "set":
+            secrets[item["id"]] = secret
+        if action == "delete":
+            secrets.pop(item["id"], None)
+        return secrets.get(item["id"])
+
+    monkeypatch.setattr(model_profiles, "_credential", credential)
+    info = dict(name="云模型", model="cloud", api_key="fake-key", base_url="http://example.org/v1")
+    assert client.post("/api/models", json=info).status_code == 400
+    data = client.post("/api/models", json=dict(info, base_url="https://example.org/v1")).json
+    key = data["item"]["id"]
+    assert model_profiles.resolve(owner, key)["api_key"] == "fake-key"
+    assert "fake-key" not in str(client.get("/api/models").json)
+    assert client.delete("/api/models/" + key).status_code == 200 and not secrets
