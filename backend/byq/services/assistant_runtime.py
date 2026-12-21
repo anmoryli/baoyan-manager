@@ -8,13 +8,14 @@ import uuid
 from datetime import date
 
 from .. import db
-from . import assistant_stream, assistant_tools, mcp_client, memory, model_profiles
+from . import assistant_context, assistant_writer, assistant_stream, assistant_tools, mcp_client, memory, model_profiles
 
 _live = {}
 _lock = threading.RLock()
 
 
 def init_db():
+    assistant_context.init_db()
     with db.tx() as conn:
         conn.execute("""CREATE TABLE IF NOT EXISTS assistant_turns(
           id TEXT PRIMARY KEY, owner TEXT NOT NULL, thread TEXT NOT NULL, role TEXT NOT NULL,
@@ -22,17 +23,51 @@ def init_db():
           status TEXT NOT NULL, trace TEXT NOT NULL DEFAULT '[]', error TEXT NOT NULL DEFAULT '',
           created_at TEXT NOT NULL)""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_assistant_owner ON assistant_turns(owner,thread)")
-        conn.execute("UPDATE assistant_turns SET status='cancelled' WHERE status='running'")
+        if "runtime" not in {r[1] for r in conn.execute("PRAGMA table_info(assistant_turns)")}:
+            conn.execute("ALTER TABLE assistant_turns ADD COLUMN runtime TEXT NOT NULL DEFAULT '{}'")
+        # 上次未正常退出时补齐工具结果。外部操作可能已经发生，重启后不自动重放。
+        for row in conn.execute("SELECT id,runtime,trace FROM assistant_turns WHERE status IN ('running','stopping')"):
+            state, trace = json.loads(row["runtime"]), json.loads(row["trace"])
+            repair(state, trace)
+            state["metrics"]["canceled_turns"] = 1
+            conn.execute("UPDATE assistant_turns SET status='cancelled',runtime=?,trace=? WHERE id=?",
+                         (db.jdumps(state), db.jdumps(trace), row["id"]))
+
+
+def repair(state, trace):
+    """每次模型请求的工具调用都留一条配对结果，连尚未轮到的调用也要结清。"""
+    metrics = state.setdefault("metrics", {})
+    for item in state.get("calls", []):
+        if "result" not in item:
+            metrics["orphan_tool_calls"] = metrics.get("orphan_tool_calls", 0) + 1
+            item["result"] = "已发出，结果未知" if item.get("sent") else "未提交"
+            label = item["name"] + " · " + item["result"]
+            if "index" in item:
+                trace[item["index"]] = label
+            else:
+                trace.append(label)
+    for i, entry in enumerate(trace):
+        if entry.endswith(" · 正在调用"):
+            trace[i] = entry.removesuffix("正在调用") + "已发出，结果未知"
+
+
+def unpack(row):
+    state = json.loads(row.pop("runtime"))
+    for key, default in (("next_id",""), ("metrics",{}), ("steered",[]), ("queued",{"steer":[], "followup":[]})):
+        row[key] = state.get(key, default)
+    return row
 
 
 def history(user, thread=None):
-    fields = "id,thread,role,question,model,status,created_at"
+    fields = "id,thread,role,question,model,status,created_at,runtime"
     if thread:
-        return db.q(f"SELECT {fields},answer,error,trace FROM assistant_turns WHERE owner=? AND thread=? ORDER BY rowid",
+        rows = db.q(f"SELECT {fields},answer,error,trace FROM assistant_turns WHERE owner=? AND thread=? ORDER BY rowid",
                     (user, thread))
-    return db.q(f"""SELECT {fields} FROM assistant_turns WHERE rowid IN
-                 (SELECT MAX(rowid) FROM assistant_turns WHERE owner=? GROUP BY thread)
-                 ORDER BY rowid DESC LIMIT 100""", (user,))
+    else:
+        rows = db.q(f"""SELECT {fields} FROM assistant_turns WHERE rowid IN
+                     (SELECT MAX(rowid) FROM assistant_turns WHERE owner=? GROUP BY thread)
+                     ORDER BY rowid DESC LIMIT 100""", (user,))
+    return [unpack(r) for r in rows]
 
 
 def _model(user, profile):
@@ -50,7 +85,7 @@ def prepare(user, data, *, direct=False):
     if not isinstance(role, str) or role not in assistant_tools.ROLES or not question or len(question) > 24000:
         raise ValueError("请选择智能体并填写 1 到 24000 字的问题")
     cfg = _model(user, data.get("profile", ""))
-    context = []
+    context, turns, memories = [], [], []
     thread = data.get("thread")
     if thread and not isinstance(thread, str):
         raise ValueError("请核对会话编号")
@@ -58,10 +93,6 @@ def prepare(user, data, *, direct=False):
         turns = history(user, thread)
         if not turns or turns[-1]["role"] != role:
             raise ValueError("切换智能体后请新开对话")
-        # 最近几轮仅留在同一会话内。跨会话只读取本人允许引用的长期记忆。
-        for turn in turns[-6:]:
-            if turn["status"] == "done":
-                context.append("上轮提问：" + turn["question"][:600] + "\n上轮回答：" + turn["answer"][:1200])
     sources = []
     external = role not in ("心理支持", "成长助手")
     if direct and external and data.get("select"):
@@ -70,38 +101,34 @@ def prepare(user, data, *, direct=False):
         record = assistant_tools.selected(user, data["select"])
         if record:
             sources.append("当前记录")
-            context.append("当前记录：" + db.jdumps(record)[:5000])
+            context.append("当前记录：" + db.jdumps(record))
     if data.get("context") and external:
         if not isinstance(data["context"], dict):
             raise ValueError("请核对页面资料")
         record = assistant_tools.page_context(data["context"])
         if record:
             sources.append("当前页面")
-            context.append("当前页面：" + db.jdumps(record)[:5000])
+            context.append("当前页面：" + db.jdumps(record))
     if role != "心理支持" and (direct or data.get("memory") is True):
-        for r in memory.recall(user, question):
+        memories = assistant_context.recall(user, question)
+        for r in memories:
             sources.append("记忆 · " + r["title"])
-            context.append(f"记忆 {r['id']} · {r['title']}：{r['content']}")
     tools = assistant_tools.ROLES[role][1] if direct else data.get("tools", [])
     if not isinstance(tools, list) or len(tools) > 4:
         raise ValueError("请核对工具列表")
     for name in tools:
         result = assistant_tools.read(user, role, name, str(data.get("keyword", ""))[:100])
         sources.append(name)
-        context.append(name + "：" + db.jdumps(result)[:6500])
+        context.append(name + "：" + db.jdumps(result))
     use_mcp = external and (cfg.get("mode") != "json_local" if direct else data.get("mcp") is True)
     if use_mcp and cfg.get("mode") == "json_local":
         raise ValueError("当前模型只接收普通消息，请切换到支持工具调用的模型")
     available = mcp_client.tools(user) if use_mcp else []
     if use_mcp and not available and not direct:
         raise ValueError("请先在 MCP 工具设置中授权需要使用的工具")
-    # 长问题优先保留原文，按来源均分余下空间。
-    if direct and context:
-        limit = (32000 - len(question)) // len(context) - 2
-        context = [part[:limit] for part in context]
-    text = "\n\n".join([*context, question])
+    text, archive = assistant_context.compose(question, turns, context, memories)
     return dict(question=question, role=role, thread=thread, profile=data.get("profile", ""), model=cfg["model"],
-                destination=cfg["base_url"], text=text, sources=sources,
+                destination=cfg["base_url"], text=text, sources=sources, archive=archive,
                 tool_names=[t["function"]["name"] for t in available])
 
 
@@ -114,6 +141,17 @@ class Turn:
         self.text = data["text"]
         self.cfg = cfg
         self.tools = tools
+        self.direct = data.get("direct") is True
+        self.archive = data.get("archive", []) if self.direct else []
+        self.question = data.get("question") or self.text
+        self.profile = data.get("profile", "")
+        self.queued = {"steer": [], "followup": []}
+        self.steered = []
+        self.metrics = dict(cancel_requested=0, ack=0, latency_ms=0, orphan_tool_calls=0,
+                            steer_enqueued=0, injected=0, canceled_turns=0, post_cancel_errors=0)
+        self.state = dict(queued=self.queued, steered=self.steered, calls=[], metrics=self.metrics)
+        self.sealed = False
+        self.stop_at = None
         self.cancel = threading.Event()
         self.pending = self.decision = None
         self.task = self.loop = None
@@ -122,8 +160,9 @@ class Turn:
         self.trace = list(data.get("sources", []))
 
     def flush(self):
-        db.execute("UPDATE assistant_turns SET answer=?,trace=? WHERE id=? AND status='running'",
-                   (self.answer, db.jdumps(self.trace), self.id))
+        with _lock:
+            db.execute("UPDATE assistant_turns SET answer=?,trace=?,runtime=? WHERE id=? AND status='running'",
+                       (self.answer, db.jdumps(self.trace), db.jdumps(self.state), self.id))
         self.flushed = time.monotonic()
 
     def token(self, value):
@@ -133,15 +172,18 @@ class Turn:
         if time.monotonic() - self.flushed > 0.12:
             self.flush()
 
-    async def invoke(self, call):
+    async def invoke(self, call, item):
         fn = call["function"]
         name = fn["name"]
+        if name == "memory_write":
+            return await assistant_writer.write(self, call)
         if name not in {t["function"]["name"] for t in self.tools}:
             raise ValueError("模型请求了本轮未授权的工具")
         args = json.loads(fn["arguments"] or "{}")
         preview = mcp_client.preview(self.user, name, args)
         # 每次请求独立确认，过期的按钮无法批准下一次操作。
         with _lock:
+            self.check()
             self.decision = None
             self.pending = dict(preview, ticket=uuid.uuid4().hex)
         deadline = time.monotonic() + 120
@@ -149,18 +191,30 @@ class Turn:
             await asyncio.sleep(0.1)
         with _lock:
             self.pending = None
+        self.check()
         if not self.decision:
             self.trace.append(preview["tool"] + " · 已拒绝或超时")
             self.flush()
             return "学生拒绝了这次调用，请直接依据已有资料作答。"
         if preview != mcp_client.preview(self.user, name, args):
             raise ValueError("外部工具配置已变化，请重新发起对话")
-        self.trace.append(preview["tool"] + " · 正在调用")
+        def sending():
+            with _lock:
+                self.check()
+                item["sent"] = True
+                self.trace[item["index"]] = preview["tool"] + " · 正在调用"
+                self.flush()
+
+        item["index"] = len(self.trace)
+        self.trace.append(preview["tool"] + " · 正在连接")
         self.flush()
-        result = await asyncio.to_thread(mcp_client.call, self.user, name, args, self.cancel)
-        self.trace[-1] = preview["tool"] + " · 已完成 · " + result[:300]
-        self.flush()
-        return result[:8000]
+        result = await mcp_client.call_async(self.user, name, args, self.cancel, sending)
+        self.trace[item["index"]] = preview["tool"] + " · 已完成 · " + result[:300]
+        return result
+
+    def check(self):
+        if self.cancel.is_set():
+            raise asyncio.CancelledError
 
     async def generate(self):
         self.loop = asyncio.get_running_loop()
@@ -169,20 +223,49 @@ class Turn:
             raise asyncio.CancelledError
         prompt = assistant_tools.COMMON + str(date.today()) + "。" + assistant_tools.ROLES[self.role][0]
         messages = [{"role": "system", "content": prompt}, {"role": "user", "content": self.text}]
-        # 限制外部调用次数，最后一轮收起工具，要求模型汇总结果。
-        for i in range(5):
+        assistant_context.archive(self.user, self.id, self.archive)
+        tools = assistant_writer.tools(self, self.tools)
+        rounds = 0
+        while True:
+            self.check()
+            assistant_context.fit(self.user, self.id, messages)
             prior = len(self.answer)
-            calls = await assistant_stream.complete(self.cfg, messages, self.tools if i < 4 else [], self.token)
-            if not calls:
-                if not self.answer.strip():
-                    raise RuntimeError("模型没有返回正文")
-                return
-            if i == 4:
-                raise RuntimeError("已达到本轮工具调用上限")
-            messages.append({"role": "assistant", "content": self.answer[prior:] or None, "tool_calls": calls})
-            for call in calls:
-                output = await self.invoke(call)
-                messages.append({"role": "tool", "tool_call_id": call["id"], "content": output})
+            calls = await assistant_stream.complete(self.cfg, messages, tools if rounds < 4 else [], self.token)
+            self.check()
+            reply = dict(role="assistant", content=self.answer[prior:] or None)
+            if calls:
+                if rounds >= 4:
+                    raise RuntimeError("已达到本轮工具调用上限")
+                rounds += 1
+                reply["tool_calls"] = calls
+                messages.append(reply)
+                # 整批先记下来，停止时能分清哪些调用还没开始。
+                batch = [dict(id=c["id"], name=c["function"]["name"]) for c in calls]
+                self.state["calls"].extend(batch)
+                self.flush()
+                for call, item in zip(calls, batch):
+                    self.check()
+                    output = await self.invoke(call, item)
+                    item["result"] = "已处理"
+                    self.flush()
+                    messages.append(dict(role="tool", tool_call_id=call["id"], content=output))
+            elif reply["content"]:
+                messages.append(reply)
+            # 插话放在完整的一组工具结果后，避免拆开调用和返回值。
+            with _lock:
+                pending = self.queued["steer"]
+                if pending:
+                    self.steered.extend(pending)
+                    self.metrics["injected"] += len(pending)
+                    messages.append(dict(role="user", content="\n".join(pending)))
+                    pending.clear()
+                    self.flush()
+                elif not calls:
+                    if not self.answer.strip():
+                        raise RuntimeError("模型没有返回正文")
+                    self.sealed = True
+                    break
+        await assistant_writer.finish(self)
 
     def run(self):
         status, error = "done", ""
@@ -191,6 +274,8 @@ class Turn:
         except asyncio.CancelledError:
             status = "cancelled"
         except Exception as exc:
+            if self.cancel.is_set():
+                self.metrics["post_cancel_errors"] += 1
             logging.warning("智能体运行失败 %s %s", self.role, type(exc).__name__)
             status = "failed"
             error = str(exc)[:200] if type(exc) in (RuntimeError, ValueError, PermissionError) else "模型连接或响应异常，请检查服务与模型配置"
@@ -198,18 +283,33 @@ class Turn:
             with _lock:
                 if self.cancel.is_set():
                     status, error = "cancelled", ""
-                if status != "done" and self.trace and self.trace[-1].endswith(" · 正在调用"):
-                    self.trace[-1] = self.trace[-1].replace(" · 正在调用", " · 已停止" if status=="cancelled" else " · 中断")
+                repair(self.state, self.trace)
+                if self.stop_at is not None:
+                    self.metrics.update(ack=1, canceled_turns=1,
+                                        latency_ms=int((time.monotonic()-self.stop_at)*1000))
                 _live.pop(self.id, None)
-                db.execute("UPDATE assistant_turns SET status=?,answer=?,error=?,trace=? WHERE id=?",
-                           (status, self.answer, error, db.jdumps(self.trace), self.id))
+                db.execute("UPDATE assistant_turns SET status=?,answer=?,error=?,trace=?,runtime=? WHERE id=?",
+                           (status, self.answer, error, db.jdumps(self.trace), db.jdumps(self.state), self.id))
+                # 前一轮正常结束才发送排队的问题。停止或失败时保留未发送的内容。
+                if status == "done" and self.queued["followup"]:
+                    try:
+                        next_turn = start(self.user, dict(direct=True, role=self.role, thread=self.thread,
+                                          profile=self.profile, question="\n".join(self.queued["followup"])),
+                                          expected=self.cfg)
+                        self.state["next_id"] = next_turn["id"]
+                        self.queued["followup"].clear()
+                    except Exception:
+                        logging.exception("后续消息未发送 turn=%s", self.id)
+                        self.trace.append("后续消息未发送，请检查模型设置")
+                    db.execute("UPDATE assistant_turns SET runtime=?,trace=? WHERE id=?",
+                               (db.jdumps(self.state), db.jdumps(self.trace), self.id))
 
 
-def start(user, data):
+def start(user, data, expected=None):
     direct = data.get("direct") is True
     if direct:
         # 由后端重新组装模型输入，忽略请求里伪造的工具权限、正文和来源。
-        data = prepare(user, data, direct=True)
+        data = dict(prepare(user, data, direct=True), direct=True)
     elif data.get("consent") is not True:
         raise PermissionError("请确认发送内容")
     if data.get("role") not in assistant_tools.ROLES or not isinstance(data.get("text"), str) or not 0 < len(data["text"].strip()) <= 32000:
@@ -223,6 +323,8 @@ def start(user, data):
         if not turns or turns[-1]["role"] != data["role"]:
             raise PermissionError("会话与当前账号或智能体不匹配")
     cfg = _model(user, data.get("profile", ""))
+    if expected and (expected["base_url"], expected["model"]) != (cfg["base_url"], cfg["model"]):
+        raise RuntimeError("模型配置已变化")
     if (cfg["base_url"], cfg["model"]) != (data.get("destination"), data.get("model")):
         raise RuntimeError("模型配置已变化，请重新预览")
     names = data.get("tool_names") or []
@@ -243,8 +345,8 @@ def start(user, data):
                       VALUES(?,?,?,?,?,?,'running',?,?)""",
                    (turn.id, user, turn.thread, turn.role, data.get("question") or turn.text, cfg["model"],
                     db.jdumps(turn.trace), db.now_iso()))
-            if direct and turn.role != "心理支持":
-                memory.learn(user, data["question"], turn.role, turn.id, connection=conn)
+            if assistant_writer.enabled(turn):
+                turn.learned = memory.learn(user, data["question"], turn.role, turn.id, connection=conn, thread=turn.thread)
         _live[turn.id] = turn
         threading.Thread(target=turn.run, daemon=True, name="assistant-" + turn.id[:8]).start()
     return {"id": turn.id, "thread": turn.thread}
@@ -252,13 +354,13 @@ def start(user, data):
 
 def detail(user, key):
     with _lock:
-        row = db.q1("SELECT id,thread,status,answer,error,trace FROM assistant_turns WHERE id=? AND owner=?", (key, user))
+        row = db.q1("SELECT id,thread,status,answer,error,trace,runtime FROM assistant_turns WHERE id=? AND owner=?", (key, user))
         if not row:
             raise LookupError("未找到该对话")
         live = _live.get(key)
         row["pending"] = live.pending if live else None
         row["trace"] = json.loads(row["trace"])
-        return row
+        return unpack(row)
 
 
 def control(user, key, data):
@@ -267,9 +369,30 @@ def control(user, key, data):
         if not turn or turn.user != user:
             raise LookupError("该对话已结束或不存在")
         if data.get("stop") is True:
+            if turn.cancel.is_set():
+                return
+            turn.stop_at = time.monotonic()
+            turn.metrics["cancel_requested"] = 1
             turn.cancel.set()
+            turn.pending = None
+            db.execute("UPDATE assistant_turns SET status='stopping' WHERE id=?", (key,))
             if turn.loop and not turn.loop.is_closed() and turn.task and not turn.task.done():
                 turn.loop.call_soon_threadsafe(turn.task.cancel)
+        elif turn.cancel.is_set():
+            raise RuntimeError("正在停止")
+        elif "steer" in data or "followup" in data:
+            if not turn.direct or turn.sealed:
+                raise RuntimeError("本轮正在收尾，请稍后发送")
+            mode = "steer" if "steer" in data else "followup"
+            value = data[mode]
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError("请输入补充内容")
+            if len("\n".join([*turn.steered, *turn.queued[mode], value])) > 24000:
+                raise ValueError("补充内容最多 24000 字")
+            turn.queued[mode].append(value.strip())
+            if mode == "steer":
+                turn.metrics["steer_enqueued"] += 1
+            turn.flush()
         elif turn.pending and turn.decision is None and turn.pending["ticket"] == data.get("ticket"):
             turn.decision = data.get("approved") is True
         else:

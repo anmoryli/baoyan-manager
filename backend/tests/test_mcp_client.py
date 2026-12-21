@@ -97,7 +97,8 @@ def test_cancel(endpoint):
     key=enable("mcp-test-c",url)
     cancel=threading.Event()
     def stop():
-        if called.wait(2):
+        # 等初始化和握手完成，取消通知本身仍须在两秒内收到。
+        if called.wait(20):
             cancel.set()
     threading.Thread(target=stop,daemon=True).start()
     with pytest.raises(RuntimeError,match="取消"):

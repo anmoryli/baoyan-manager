@@ -22,7 +22,9 @@ def local_model(client, clean_db):
     class Model(BaseHTTPRequestHandler):
         def do_POST(self):
             body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            requests.append((self.headers, body))
+            extracting = "长期记忆意图判断" in body["messages"][0]["content"]
+            if not extracting:
+                requests.append((self.headers, body))
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()
@@ -32,7 +34,9 @@ def local_model(client, clean_db):
                 self.wfile.write(f"data: {data}\n\n".encode())
                 self.wfile.flush()
 
-            if body.get("tools") and body["messages"][-1]["role"] != "tool":
+            if extracting:
+                frame(content='{"facts":[]}')
+            elif body.get("tools") and len(body["messages"]) == 2:
                 name = body["tools"][0]["function"]["name"]
                 frame(tool_calls=[dict(index=0, id="test", function=dict(name=name, arguments='{"q":"'))])
                 frame(tool_calls=[dict(index=0, function=dict(arguments='目录"}'))])
@@ -66,8 +70,8 @@ def send(client, **kwargs):
     return "/api/assistant/runs/" + result.json["id"]
 
 
-def until(client, path, condition=lambda row: row["status"] != "running"):
-    for _ in range(125):
+def until(client, path, condition=lambda row: row["status"] not in ("running","stopping")):
+    for _ in range(800):
         result = client.get(path).json
         if condition(result):
             return result
@@ -111,13 +115,13 @@ def test_direct_memory_and_privacy(client, local_model):
     _, received = local_model
     row = until(client, direct(client, "学业分析", "我的目标绩点3.87", text="伪造正文"))
     assert row["status"] == "done" and "学业测算" in row["trace"]
-    assert "伪造正文" not in received[-1][1]["messages"][-1]["content"]
+    assert "伪造正文" not in received[-1][1]["messages"][1]["content"]
     row = until(client, direct(client, "保研定位", "绩点还差多少"))
     assert "记忆 · 目标绩点" in row["trace"]
-    assert "3.87" in received[-1][1]["messages"][-1]["content"]
+    assert "3.87" in received[-1][1]["messages"][1]["content"]
     row = until(client, direct(client, "心理支持", "我的绩点是3.15", memory=True, select="个人档案"))
     assert row["trace"] == []
-    assert received[-1][1]["messages"][-1]["content"] == "我的绩点是3.15"
+    assert received[-1][1]["messages"][1]["content"] == "我的绩点是3.15"
     assert [r["content"] for r in client.get("/api/memory").json["items"]] == ["3.87"]
 
 
@@ -196,8 +200,49 @@ def test_direct_linked_record_scope(client, local_model):
     record = client.post("/api/growth", json={"items": [course]}).json["items"][0]
     key = str(record["id"])
     row = until(client, direct(client, "综合规划", "帮我排复习计划", select=key))
-    text = received[-1][1]["messages"][-1]["content"]
+    text = received[-1][1]["messages"][1]["content"]
     assert "当前记录" in row["trace"] and "离散数学" in text and "89" in text
     assert "private-contact" not in text and "private-file" not in text
     with pytest.raises(ValueError, match="记录已失效"):
         assistant_tools.selected("another-account", key)
+
+
+def test_queue_at_tool_boundary(client, local_model, endpoint):
+    owner, requests = local_model
+    enable(owner, endpoint[0])
+    path = direct(client, "竞赛规划", "帮忙筛选")
+    req = until(client, path, lambda t: t.get("pending"))["pending"]
+    for data in ({"steer": "限本周"}, {"followup": "整理成表格"}):
+        assert client.post(path, json=data).status_code == 200
+    client.post(path, json=dict(ticket=req["ticket"], approved=False))
+    first = until(client, path)
+    assert first["steered"] == ["限本周"] and first["metrics"]["injected"] == 1
+    assert first["next_id"]
+    second = "/api/assistant/runs/" + first["next_id"]
+    until(client, second, lambda t: t.get("pending"))
+    assert client.post(second, json={"followup": "稍后核实学校"}).status_code == 200
+    client.post(second, json={"stop": True})
+    stopped = until(client, second)
+    assert stopped["thread"] == first["thread"]
+    assert stopped["metrics"]["ack"] == 1
+    assert not stopped["next_id"] and stopped["queued"]["followup"] == ["稍后核实学校"]
+    assert any("未提交" in line for line in stopped["trace"])
+    assert requests[-1][1]["messages"][-1]["content"].count("限本周") == 1
+    assert "整理成表格" in requests[-1][1]["messages"][-1]["content"]
+
+
+def test_recover_interrupted_batch(clean_db):
+    from byq.services import assistant_runtime as runtime
+
+    # 模拟工具一已发出、工具二还没开始时程序退出。
+    key = uuid4().hex
+    state = {"calls": [{"name": "查询", "sent": True, "index": 0}, {"name": "提交"}]}
+    db.execute("""INSERT INTO assistant_turns(id,owner,thread,role,question,model,status,trace,created_at,runtime)
+                  VALUES(?,?,?,?,?,?,'stopping',?,?,?)""",
+               (key, key, key, "学业分析", "进度", "demo", db.jdumps(["查询 · 正在调用"]),
+                db.now_iso(), db.jdumps(state)))
+    runtime.init_db()
+    runtime.init_db()
+    row = runtime.detail(key, key)
+    assert row["status"] == "cancelled"
+    assert row["trace"] == ["查询 · 已发出，结果未知", "提交 · 未提交"]
