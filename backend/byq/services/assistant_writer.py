@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import re
 
 from . import assistant_stream, memory
 
@@ -115,10 +116,23 @@ async def write(turn, call):
         return "本次未能确认写入，稍后复查。"
 
 
+# 模型经常在工具返回前就写出成功提示。只替换回执所在的句子，保留其它回答。
+_RECEIPT = re.compile(
+    r"(?:^|(?<=[。！]))[ \t*]*(?:好的[，, ]*)?(?:我|助手)?"
+    r"(?:记住了|(?:已经|已|帮你|为你)(?:帮你|为你)?(?:记住|记下|"
+    r"[^。！？\n]{0,60}?(?:保存|存入|添加|写入|加入|记录|更新)(?:到|在|进|至|了)?(?:我的|你的)?(?:长期)?记忆))"
+    r"[^。！？\n]*(?:[。！]|$)",
+    re.M)
+
+
 async def finish(turn):
     # 普通聊天模型也走收尾检查。解析失败保留回答，给出可查看的写入状态。
     try:
-        await check(turn)
+        saved = await check(turn)
     except Exception as exc:
         logging.warning("记忆意图复查失败 turn=%s error=%s", turn.id, type(exc).__name__)
         turn.trace.append("记忆提取失败 · 可在长期记忆里核对")
+        saved = getattr(turn, "learned", [])
+    if _RECEIPT.search(turn.answer):
+        receipt = summary(saved) if saved else "本轮没有确认写入长期记忆"
+        turn.answer = _RECEIPT.sub(lambda _: receipt + "。", turn.answer)

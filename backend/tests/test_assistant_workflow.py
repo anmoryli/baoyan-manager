@@ -1,5 +1,7 @@
 """从聊天入口走本机任务，验证结果和授权范围。"""
+import asyncio
 import io
+from types import SimpleNamespace
 import json
 import threading
 import time
@@ -41,6 +43,18 @@ def finish(client,path):
             return row
         time.sleep(.03)
     pytest.fail("本机任务超时")
+
+
+def test_chat_receipt_when_extraction_fails(monkeypatch):
+    from byq.services import assistant_writer
+
+    async def failed(turn):
+        raise ValueError("记忆提取失败")
+
+    monkeypatch.setattr(assistant_writer,"check",failed)
+    turn = SimpleNamespace(id="test",trace=[],answer="我已经把目标写入长期记忆。请核对院系。")
+    asyncio.run(assistant_writer.finish(turn))
+    assert turn.answer == "本轮没有确认写入长期记忆。请核对院系。"
 
 
 def test_memory_receipt_and_identity(local):
