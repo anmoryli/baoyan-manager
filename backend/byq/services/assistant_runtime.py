@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+import re
 import threading
 import time
 import uuid
@@ -78,6 +79,22 @@ def _model(user, profile):
     return cfg
 
 
+_SCHEDULE = re.compile(r"计划|规划|日程|安排|待办|任务|提醒|截止|优先级|先做|该做|做什么|时间表|时间线|这周|本周|下周")
+_APPLICATION = re.compile(r"申请|投递|报名|夏令营|预推免|面试|材料|进度|截止")
+_DATE = re.compile(r"(?<!\d)(\d{4})[-年/.](\d{1,2})[-月/.](\d{1,2})日?(?!\d)")
+
+
+def checked_dates(text):
+    # 每次展示都从原始流重算，分段到达的日期和点停止时留下的正文也要检查。
+    def check(match):
+        try:
+            date(*map(int,match.groups()))
+        except ValueError:
+            return "日期待核实"
+        return match[0]
+    return _DATE.sub(check,text)
+
+
 def prepare(user, data, *, direct=False):
     role = data.get("role")
     question = data.get("question")
@@ -96,7 +113,7 @@ def prepare(user, data, *, direct=False):
         if not turns or turns[-1]["role"] != role:
             raise ValueError("切换智能体后请新开对话")
         # 本机任务含材料名和档案信息，后续普通聊天也不发给模型。
-        turns = [t for t in turns if not t.get("workflow")]
+        turns = [t for t in turns if not t.get("workflow") and t["status"]=="done"]
     sources = []
     external = role not in ("心理支持", "成长助手")
     if direct and external and data.get("select"):
@@ -118,6 +135,13 @@ def prepare(user, data, *, direct=False):
         for r in memories:
             sources.append("记忆 · " + r["title"])
     tools = assistant_tools.ROLES[role][1] if direct else data.get("tools", [])
+    if direct and role=="综合规划":
+        # 阶段任务里有一整套默认流程，只有问日程时才调阅。
+        tools = []
+        if _SCHEDULE.search(question):
+            tools.append("计划与日程")
+        if _APPLICATION.search(question):
+            tools.append("申请进展")
     if not isinstance(tools, list) or len(tools) > 4:
         raise ValueError("请核对工具列表")
     for name in tools:
@@ -173,8 +197,11 @@ class Turn:
     def flush(self):
         with _lock:
             db.execute("UPDATE assistant_turns SET answer=?,trace=?,runtime=? WHERE id=? AND status='running'",
-                       (self.answer, db.jdumps(self.trace), db.jdumps(self.state), self.id))
+                       (self.visible_answer(), db.jdumps(self.trace), db.jdumps(self.state), self.id))
         self.flushed = time.monotonic()
+
+    def visible_answer(self):
+        return self.answer if self.local_task else checked_dates(self.answer)
 
     def token(self, value):
         if self.cancel.is_set():
@@ -233,6 +260,8 @@ class Turn:
         if self.cancel.is_set():
             raise asyncio.CancelledError
         prompt = assistant_tools.COMMON + str(date.today()) + "。" + assistant_tools.ROLES[self.role][0]
+        if self.role=="综合规划" and _SCHEDULE.search(self.question):
+            prompt += "只安排用户要求的时间段。区分个人建议和官方截止日期。没有确切日期的事项标为待定，禁止按任务顺序逐日虚构日期。"
         messages = [{"role": "system", "content": prompt}, {"role": "user", "content": self.text}]
         assistant_context.archive(self.user, self.id, self.archive)
         tools = assistant_writer.tools(self, self.tools)
@@ -308,7 +337,7 @@ class Turn:
                                         latency_ms=int((time.monotonic()-self.stop_at)*1000))
                 _live.pop(self.id, None)
                 db.execute("UPDATE assistant_turns SET status=?,answer=?,error=?,trace=?,runtime=? WHERE id=?",
-                           (status, self.answer, error, db.jdumps(self.trace), db.jdumps(self.state), self.id))
+                           (status, self.visible_answer(), error, db.jdumps(self.trace), db.jdumps(self.state), self.id))
                 # 前一轮正常结束才发送排队的问题。停止或失败时保留未发送的内容。
                 if status == "done" and self.queued["followup"]:
                     try:

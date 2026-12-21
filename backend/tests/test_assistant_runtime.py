@@ -36,6 +36,13 @@ def local_model(client, clean_db):
 
             if extracting:
                 frame(content='{"facts":[]}')
+            elif "跨年复习" in body["messages"][-1]["content"]:
+                frame(content="2026-12-31、2026-12-3")
+                # 跨过流式刷新的间隔，方便在点停止前读到第二段。
+                time.sleep(.2)
+                frame(content="2、2026-12-33、2027年2月29日、2028-02-29")
+                if "暂停" in body["messages"][-1]["content"]:
+                    wait.wait(6)
             elif body.get("tools") and len(body["messages"]) == 2:
                 name = body["tools"][0]["function"]["name"]
                 frame(tool_calls=[dict(index=0, id="test", function=dict(name=name, arguments='{"q":"'))])
@@ -143,6 +150,30 @@ def direct(client, role, question, **kwargs):
     result = client.post("/api/assistant/runs", json=dict(direct=True, role=role, question=question, **kwargs))
     assert result.status_code == 200, result.json
     return "/api/assistant/runs/" + result.json["id"]
+
+
+def test_greeting_and_context(client, local_model):
+    _, received = local_model
+    row = until(client,direct(client,"综合规划","你好"))
+    assert row["status"]=="done" and row["answer"]=="你好！今天想聊点什么？"
+    assert not received
+    until(client,direct(client,"综合规划","你好，什么是推免？",thread=row["thread"]))
+    messages = received[-1][1]["messages"]
+    assert "什么是推免" in messages[1]["content"]
+    assert all(word not in str(messages) for word in ("阶段任务","申请进展","任务|标题"))
+
+
+def test_dates_in_stream_and_history(client,local_model):
+    for pause in ("","暂停"):
+        path = direct(client,"综合规划","帮我安排跨年复习计划"+pause)
+        if pause:
+            live = until(client,path,lambda r:"2028-02-29" in r["answer"])
+            assert live["status"]=="running" and "2026-12-32" not in live["answer"]
+            client.post(path,json={"stop":True})
+        row = until(client,path)
+        assert row["status"]==("cancelled" if pause else "done")
+        assert row["answer"]=="2026-12-31、日期待核实、日期待核实、日期待核实、2028-02-29"
+        assert "计划与日程" in row["trace"]
 
 
 def test_direct_memory_and_privacy(client, local_model):

@@ -60,6 +60,11 @@ async function run(){
     await click('AI 助手')
     await text('今天想先解决哪件事？').waitFor()
     assert.equal(await page.getByText('早期定位记录').count(),0)
+    await page.getByLabel('对话问题').fill('你好')
+    await click('发送')
+    await text('你好！今天想聊点什么？').waitFor()
+    assert.equal(await page.getByText(/逐校建立申请|任务\|标题/).count(),0)
+    await click('新建会话')
     // 用本地生成的双栏 PDF 验证本轮授权、文件筛选及下载，避免访问真实高校。
     await click('整理申请材料')
     await click('添加材料')

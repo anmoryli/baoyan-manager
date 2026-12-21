@@ -47,6 +47,11 @@ def targets(text):
 
 
 def route(question, role, previous=None, attached=False):
+    # 整句是寒暄才本机回应，带问题或附件时继续走正常任务。
+    if role=="综合规划" and not attached and re.fullmatch(
+            r"(?:你好呀?|您好|你好啊|哈[喽啰罗]|嗨|在吗|早上好|早安|中午好|下午好|晚上好|hi|hello|hey)[\s，,。.!！?？~～👋]*",
+            question.strip(),re.I):
+        return dict(kind="identity",greeting=True)
     if re.fullmatch(r"(?:你好[，, ]*)?(你是谁|你是干嘛的|你能做什么|你能干什么|介绍一下自己)[？?。！!]*",question.strip()):
         return dict(kind="identity")
     if role in ("心理支持","成长助手"):
@@ -392,6 +397,8 @@ def run(turn):
     kind = task["kind"]
     progress(turn,"本机处理 · 本轮不调用外部模型")
     if kind=="identity":
+        if task.get("greeting"):
+            return "你好！今天想聊点什么？"
         return f"我是保研助手，当前在「{turn.role}」。可以帮你查推免政策、核对院校条件、按学校要求整理申请材料。"
     if kind=="blocked":
         return "没有对外发送或提交。可以先说「帮我整理目标学校的申请材料」，在本机生成 PDF 供你核对。"
