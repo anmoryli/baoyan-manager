@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { BookmarkPlus, History, Plus, Send, Square } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { BookmarkPlus, History, Plus, ArrowUp, Square, ListChecks, CalendarDays, FilePenLine, ArrowUpRight, MessageSquare } from 'lucide-react'
+import { ResizeHandle } from '../components/ResizeHandle'
+import { historyStamp, renderAnswer } from './AiAdvisor'
 import GrowthCoach from '../components/GrowthCoach'
 import { Compass, GraduationCap, Heart, BookOpen, Trophy, Microscope, Briefcase, MessagesSquare } from 'lucide-react'
 import { api } from '../lib/api'
@@ -38,7 +40,7 @@ export default function Assistants(){
   const requested=params.get('role')||''
   const [record,setRecord]=useState(params.get('select'))
   const [role,setRole]=useState(launch?(launch.context.page==='notices'?'保研定位':
-    ['applications','materials'].includes(launch.context.page)?'申请与面试':'综合规划'):Object.keys(examples).includes(requested)?requested:'')
+    ['applications','materials'].includes(launch.context.page)?'申请与面试':'综合规划'):Object.keys(examples).includes(requested)?requested:'综合规划')
   const [history,setHistory]=useState<Turn[]>([])
   const [thread,setThread]=useState('')
   const [messages,setMessages]=useState<Turn[]>([])
@@ -121,12 +123,12 @@ export default function Assistants(){
     })
   }
   // 输入框和快捷问题走同一条发送路径。服务端按角色补充记忆和业务资料。
-  function send(value=question){
+  function send(value=question,selectedRole=role){
     if(!value.trim()||busy||running)return
     run(async()=>{
-      const started=await api('/api/assistant/runs',{body:{direct:true,role,thread,question:value,select:record,context:launch?.context}})
-      setThread(started.thread);setPinned(true)
-      setMessages(old=>[...old,{...started,question:value,role,trace:[],status:'running',answer:''}])
+      const started=await api('/api/assistant/runs',{body:{direct:true,role:selectedRole,thread,question:value,select:record,context:launch?.context}})
+      setRole(selectedRole);setThread(started.thread);setPinned(true)
+      setMessages(old=>[...old,{...started,question:value,role:selectedRole,trace:[],status:'running',answer:''}])
       setQuestion('');setLaunch(null);void follow(started.id)
     })
   }
@@ -148,9 +150,13 @@ export default function Assistants(){
     setMemo({title:'私密心理摘要',content:'',
       source:'私密心理摘要'+' · '+turn.id})
   }
-  return <div className="hub">
-    <nav className="pl-tabs">{pages.map(p=><button key={p} aria-pressed={panel===p} disabled={(running||busy)&&p!=='对话'} onClick={()=>setPanel(p)}>{p==='对话'?'智能体':p}</button>)}
-    </nav>
+  const stamps=history.map(t=>historyStamp(t.created_at,new Date()))
+  return <div className={panel==='对话'?'main-inner wide advisor':'hub'}>
+    <div className="page-head"><div className="grow"><h1>AI 助手</h1>
+      <div className="small muted">{role||'智能体广场'} · {models.items.find(m=>m.id===models.selected)?.name||'默认模型'}</div>
+    </div>
+    <nav className="pl-tabs">{pages.map(p=><button key={p} aria-pressed={panel===p} disabled={(running||busy)&&p!=='对话'} onClick={()=>setPanel(p)}>{p}</button>)}
+    </nav></div>
     {error&&<p role="alert">{error}</p>}
     {panel==='长期记忆'?<MemorySettings openSource={(thread,id)=>run(async()=>{
       const {items}=await api<{items:Turn[]}>('/api/assistant',{query:{thread}})
@@ -159,14 +165,24 @@ export default function Assistants(){
       reset(source.role);setPanel('对话');setThread(thread);setMessages(items);setPinned(false)
       requestAnimationFrame(()=>document.getElementById('turn-'+id)?.scrollIntoView({block:'center'}))
     })}/>:panel==='模型设置'?<ModelSettings onChange={()=>loadModels().catch(fail)}/>:panel==='MCP 工具'?<McpSettings/>:
-      <div className="hub-grid">
-        <aside>{role&&<button className="btn" disabled={busy||running} onClick={()=>reset("")}>全部智能体</button>}{role&&<button className="btn soft" disabled={running||busy} onClick={()=>reset(role)}><Plus size={15}/>新对话</button>}
-          <h3>最近对话</h3>
-          {history.map(t=><button key={t.id} className="hub-history" aria-pressed={t.thread===thread} disabled={running||busy} onClick={()=>open(t)}>
-            <small>{t.role} · {t.created_at.slice(5,16).replace('T',' ')}</small>
-            <span>{t.role==='心理支持'?'私密对话':t.question}</span>{inProgress(t)&&status[t.status]}</button>)}
-          {!history.length&&<p className="muted">发送第一条消息后，对话会保存在本机。</p>}
-          <Link className="btn sm" to="/ai/records"><History size={15}/>早期定位记录</Link>
+      <div className="advisor-body resizable-grid">
+        <ResizeHandle pane="conversations"/>
+        <aside className="advisor-history" aria-label="会话记录">
+          <div className="history-head">
+            <button className="new-session" disabled={busy||running} onClick={()=>reset('综合规划')}><Plus size={18}/>新建会话</button>
+          </div>
+          <div className="history-scroll">
+            {!history.length&&<div className="history-empty"><History size={23}/><strong>还没有会话</strong><span>提问后可以在这里继续查看。</span></div>}
+            {history.map((t,i)=><div key={t.id}>
+              {stamps[i].group!==stamps[i-1]?.group&&<h3>{stamps[i].group}</h3>}
+              <button className="session-row" disabled={running||busy} aria-current={t.thread===thread||undefined} onClick={()=>open(t)}>
+                <span className="session-symbol"><MessageSquare size={15}/></span>
+                <span className="session-text"><span className="session-title">{t.role==='心理支持'?'私密对话':t.question}</span>
+                  <span className="session-meta">{t.role}{inProgress(t)&&status[t.status]}<time>{stamps[i].time}</time></span>
+                </span>
+              </button>
+            </div>)}
+          </div>
         </aside>
         {!role?<section className="hub-gallery">
           <header><h1>智能体广场</h1><input type="search" className="input" placeholder="搜索智能体或任务" aria-label="搜索智能体" value={keyword} onChange={e=>setKeyword(e.target.value)}/></header>
@@ -179,22 +195,43 @@ export default function Assistants(){
             </button>
           })}</div>
           {!Object.keys(examples).some(name=>(name+examples[name]).includes(keyword.trim()))&&<p>没有匹配的智能体，试试“学业”或“竞赛”。</p>}
-        </section>:<section className="hub-main">
-          <div className="hub-controls"><strong>{role}</strong><small>{models.items.find(m=>m.id===models.selected)?.name||'默认模型'}</small></div>
-          <div className="hub-log" ref={log} onScroll={e=>{const el=e.currentTarget;setPinned(el.scrollHeight-el.clientHeight-el.scrollTop<70)}}>
-            {!messages.length&&<div className="hub-intro"><h2>{role}</h2>
+        </section>:<section className="advisor-thread">
+          <div className="advisor-messages" ref={log} onScroll={e=>{const el=e.currentTarget;setPinned(el.scrollHeight-el.clientHeight-el.scrollTop<70)}}>
+            {!messages.length&&<div className="advisor-start"><div className="flight-mark" aria-hidden="true">
+                  <svg viewBox="0 0 188 66" fill="none">
+                    <path d="M3 48Q20 15 45 33C68 53 25 54 39 32S85 17 102 36" stroke="#8199ce" strokeDasharray="3 4" strokeLinecap="round" />
+                    <path fill="#eab47e" d="m139 13 2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />
+                    <circle cx="161" cy="39" r="3" fill="#b6c8ee" />
+                  </svg>
+                  <i className="advisor-emblem" />
+                </div>
+                <h2>{role==='综合规划'?'今天想先解决哪件事？':role}</h2>
               <p>{privateChat?'这里可以聊聊压力和感受。对话记录留在本机，消息发给所选模型，私密内容不自动写入共享记忆。这里提供日常支持，诊断和治疗请联系专业人员。':
                 '发送时自动参考相关记忆和'}{!privateChat&&roles[role]?.join('、')}{record&&' · 已关联当前记录'}{launch?.context.material_id&&' · 发送将附带所选材料正文'}</p>
-              <button className="btn soft" disabled={busy} onClick={()=>send(examples[role])}>{examples[role]}</button></div>}
-            {messages.map(t=><article key={t.id} id={'turn-'+t.id}>
-              <div className="hub-user">{t.question}</div>
-              <small>{t.role}　{t.model}　{status[t.status]}</small>
+              {role==='综合规划'&&!launch&&!record?<div className="advisor-prompts">
+                  {[
+                    { title: '院校定位', question: '根据我的档案做一次院校定位', icon: GraduationCap },
+                    { title: '申请进度', question: '汇总我的申请进度和缺失材料', icon: ListChecks },
+                    { title: '日程安排', question: '根据任务和日程安排今天该做什么', icon: CalendarDays },
+                    { title: '个人陈述', question: '帮我梳理个人陈述的写作提纲', icon: FilePenLine },
+                  ].map(({ title, question, icon: Icon }) => (
+                    <button key={title} className="btn" onClick={() => send(question,title==='院校定位'?'保研定位':'综合规划')} disabled={busy}>
+                      <Icon size={20} /><strong>{title}</strong><ArrowUpRight size={16} />
+                      <span>{question}</span>
+                    </button>
+                  ))}
+                </div>:
+                <button className="btn soft" disabled={busy} onClick={()=>send(launch?.question||examples[role])}>{launch?.question||examples[role]}</button>}
+            </div>}
+            {messages.map(t=><article className="chat" key={t.id} id={'turn-'+t.id}>
+              <div className="bubble user">{t.question}</div>
+              <div className="answer-sign"><i className="advisor-emblem"/>AI 助手 · {t.role} {inProgress(t)||t.status==="cancelled"?status[t.status]:""}</div>
               {!!t.trace?.length&&<details><summary>记忆与工具 · {t.trace.length}</summary>{t.trace.map((s,i)=><p key={i}>{s}</p>)}</details>}
-              {t.steered?.map((value,i)=><div key={i} className="hub-user"><small>已插话　</small>{value}</div>)}
+              {t.steered?.map((value,i)=><div key={i} className="bubble user"><small>已插话　</small>{value}</div>)}
               {t.trace?.filter(line=>/ · (未提交|已发出，结果未知)$/.test(line)).map((line,i)=><p key={i} role="status">{line}</p>)}
               {!inProgress(t)&&t.queued&&[...t.queued.steer,...t.queued.followup].map((text,i)=>
                 <p key={i}>未发送　{text}</p>)}
-              <div className="hub-answer">{t.answer}</div>
+              <div className={inProgress(t)?"bubble ai streaming":"bubble ai"}>{t.answer?renderAnswer(t.answer):inProgress(t)?"正在思考…":null}</div>
               {!privateChat&&t.status==='done'&&<GrowthCoach turn={t}/>}
               {t.error&&<p role="alert">{t.error}</p>}
               {!inProgress(t)&&<div className="pl-row">
@@ -202,7 +239,8 @@ export default function Assistants(){
                 <button className="btn sm" disabled={running} onClick={()=>setQuestion(t.question)}>重新提问</button></div>}
             </article>)}
           </div>
-          {!pinned&&<button className="btn sm" onClick={()=>setPinned(true)}>回到最新</button>}
+          <div className="advisor-dock">
+          {!pinned&&<button className="btn sm soft back-latest" onClick={()=>setPinned(true)}>回到最新</button>}
           {running&&!stopping&&last?.pending&&<div className="hub-pending"><b>外部工具请求 · {last.pending.server} / {last.pending.tool}</b>
             <p>{last.pending.url}</p><pre>{JSON.stringify(last.pending.arguments,null,2)}</pre>
             <p>允许后会向该服务发送以上参数，结果将返回当前模型。拒绝或超时后跳过本次调用。</p>
@@ -210,22 +248,24 @@ export default function Assistants(){
           {running&&queued&&!!(queued.steer.length+queued.followup.length)&&<div className="hub-queue" aria-live="polite">
             {queued.steer.map((value,i)=><p key={'s'+i}><b>待插话</b>{value}</p>)}
             {queued.followup.map((value,i)=><p key={'f'+i}><b>稍后发送</b>{value}</p>)}
-            <small>停止生成会清空待发送的消息。</small>
+            <small>停止后，未发送的消息留在原对话。</small>
           </div>}
-          <div className="hub-compose">
-            <textarea aria-label="对话问题" rows={3} placeholder={running?'补充本轮要求，或排到下一轮':'输入问题，Enter 发送，Shift + Enter 换行'} value={question} onChange={e=>setQuestion(e.target.value)}
+          <div className="composer">
+            <textarea aria-label="对话问题" rows={1} placeholder={running?'补充本轮要求，或排到下一轮':'输入问题，Enter 发送，Shift + Enter 换行'} value={question} onChange={e=>setQuestion(e.target.value)}
               onKeyDown={e=>{
                 if(e.key!=='Enter'||e.shiftKey||e.nativeEvent.isComposing)return
                 e.preventDefault()
                 if(running)enqueue('steer')
                 else send()
               }}/>
-            <div className="hub-actions">
-              <small>{stopping?'正在停止，已生成的文字会保留。':running?'Enter 插话 · 稍后发送会另起一轮':busy?'正在处理…':'Enter 发送 · Shift + Enter 换行'}</small>
+            <div className="composer-actions">
+              {!running&&<button className="btn ghost" disabled={busy} onClick={()=>reset('')}><Compass size={15}/>切换智能体</button>}
               {running?<><button className="btn danger" disabled={stopping} onClick={stop}><Square size={14}/>{stopping?'正在停止':'停止生成'}</button>
                 {!stopping&&<><button className="btn" onClick={()=>enqueue('followup')} disabled={busy||!question.trim()}>稍后发送</button>
                   <button className="btn primary" onClick={()=>enqueue('steer')} disabled={busy||!question.trim()}>插话</button></>}</>:
-                <button className="btn primary" onClick={()=>send()} disabled={busy||!question.trim()}><Send size={14}/>发送</button>}</div>
+                <button className="btn primary" onClick={()=>send()} disabled={busy||!question.trim()}><ArrowUp size={16}/>发送</button>}</div>
+          </div>
+          <div className="small dim advisor-note">{running?'Enter 插话 · 稍后发送会另起一轮':'招生条件以学校官网为准。'}</div>
           </div>
         </section>}
       </div>}

@@ -74,7 +74,7 @@ function applyEvent(s: Live, type: string, d: any): Live {
   return next
 }
 
-function renderAnswer(text: string): React.ReactNode {
+export function renderAnswer(text: string): React.ReactNode {
   const lines = text.split('\n')
   return lines.map((ln, i) => {
     const bold = (s: string) => {
@@ -106,7 +106,7 @@ function renderAnswer(text: string): React.ReactNode {
 }
 
 // 按本地日历分组，跨过午夜就算昨天，和相隔多少小时无关。
-function historyStamp(value: string, today: Date) {
+export function historyStamp(value: string, today: Date) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return { group: '更早', time: value }
   const yesterday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
