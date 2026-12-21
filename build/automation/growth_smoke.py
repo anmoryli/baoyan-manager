@@ -35,6 +35,9 @@ with tempfile.TemporaryDirectory() as folder:
     db.set_setting("ops_user_id", "smoke")
     db.set_setting("onboarding_done", True)
     app.extensions["device_check"] = lambda: True
+    # 只隔离学校网站。浏览器走真实的授权上传、选材、合并、预览和下载接口。
+    from byq.services import official_lookup
+    official_lookup.search = lambda *a, **kw: []
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     # 让学生端实际走一次模型客户端，测试资料只送到回环地址。
     calls, extractions = [], []

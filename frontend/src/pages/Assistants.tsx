@@ -1,3 +1,4 @@
+import AssistantWorkflow, {MaterialPicker,bundleExample} from '../components/AssistantWorkflow'
 import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { BookmarkPlus, History, Plus, ArrowUp, Square, ListChecks, CalendarDays, FilePenLine, ArrowUpRight, MessageSquare } from 'lucide-react'
@@ -45,6 +46,7 @@ export default function Assistants(){
   const [thread,setThread]=useState('')
   const [messages,setMessages]=useState<Turn[]>([])
   const [question,setQuestion]=useState(launch?.question||'')
+  const [files,setFiles]=useState<File[]>([])
   const [keyword,setKeyword]=useState('')
   const [models,setModels]=useState<Models>({items:[],selected:''})
   const [memo,setMemo]=useState<Memo>()
@@ -91,7 +93,7 @@ export default function Assistants(){
   function reset(next:string){
     generation.current++
     setMessages([]);setRole(next);setRecord(null)
-    setLaunch(null);setThread('');setQuestion('');setKeyword('');setError('');setPinned(true)
+    setFiles([]);setLaunch(null);setThread('');setQuestion('');setKeyword('');setError('');setPinned(true)
   }
   async function follow(id:string){
     setLive(id)
@@ -126,7 +128,14 @@ export default function Assistants(){
   function send(value=question,selectedRole=role){
     if(!value.trim()||busy||running)return
     run(async()=>{
-      const started=await api('/api/assistant/runs',{body:{direct:true,role:selectedRole,thread,question:value,select:record,context:launch?.context}})
+      const data={direct:true,role:selectedRole,thread,question:value,select:record,context:launch?.context}
+      const form=new FormData()
+      if(files.length){
+        form.append('data',JSON.stringify(data))
+        files.forEach(f=>form.append('files',f,f.name))
+      }
+      const started=await api('/api/assistant/runs',{body:files.length?form:data})
+      setFiles([])
       setRole(selectedRole);setThread(started.thread);setPinned(true)
       setMessages(old=>[...old,{...started,question:value,role:selectedRole,trace:[],status:'running',answer:''}])
       setQuestion('');setLaunch(null);void follow(started.id)
@@ -215,13 +224,13 @@ export default function Assistants(){
                     { title: '日程安排', question: '根据任务和日程安排今天该做什么', icon: CalendarDays },
                     { title: '个人陈述', question: '帮我梳理个人陈述的写作提纲', icon: FilePenLine },
                   ].map(({ title, question, icon: Icon }) => (
-                    <button key={title} className="btn" onClick={() => send(question,title==='院校定位'?'保研定位':'综合规划')} disabled={busy}>
+                    <button key={title} className="btn" onClick={() => send(question,title==='院校定位'?'保研定位':'综合规划')} disabled={busy||!!files.length}>
                       <Icon size={20} /><strong>{title}</strong><ArrowUpRight size={16} />
                       <span>{question}</span>
                     </button>
                   ))}
                 </div>:
-                <button className="btn soft" disabled={busy} onClick={()=>send(launch?.question||examples[role])}>{launch?.question||examples[role]}</button>}
+                <button className="btn soft" disabled={busy||!!files.length} onClick={()=>send(launch?.question||examples[role])}>{launch?.question||examples[role]}</button>}
             </div>}
             {messages.map(t=><article className="chat" key={t.id} id={'turn-'+t.id}>
               <div className="bubble user">{t.question}</div>
@@ -231,8 +240,9 @@ export default function Assistants(){
               {t.trace?.filter(line=>/ · (未提交|已发出，结果未知)$/.test(line)).map((line,i)=><p key={i} role="status">{line}</p>)}
               {!inProgress(t)&&t.queued&&[...t.queued.steer,...t.queued.followup].map((text,i)=>
                 <p key={i}>未发送　{text}</p>)}
-              <div className={inProgress(t)?"bubble ai streaming":"bubble ai"}>{t.answer?renderAnswer(t.answer):inProgress(t)?"正在思考…":null}</div>
-              {!privateChat&&t.status==='done'&&<GrowthCoach turn={t}/>}
+              <div className={inProgress(t)?"bubble ai streaming":"bubble ai"}>{t.answer?renderAnswer(t.answer):inProgress(t)?(t.workflow && t.trace[t.trace.length-1] || "正在思考…"):null}</div>
+              {t.workflow&&<AssistantWorkflow turn={t} send={s=>send(s)} disabled={busy||running||!!files.length||t!==last}/>}
+              {!t.workflow&&!privateChat&&t.status==='done'&&<GrowthCoach turn={t}/>}
               {t.error&&<p role="alert">{t.error}</p>}
               {!inProgress(t)&&<div className="pl-row">
                 {privateChat&&!!t.answer&&<button className="btn sm" onClick={()=>remember(t)}><BookmarkPlus size={14}/>写一份可共享摘要</button>}
@@ -250,22 +260,29 @@ export default function Assistants(){
             {queued.followup.map((value,i)=><p key={'f'+i}><b>稍后发送</b>{value}</p>)}
             <small>停止后，未发送的消息留在原对话。</small>
           </div>}
+          {!running&&role==='综合规划'&&!messages.length&&!launch&&!record&&!files.length&&<div className="assistant-examples">
+            <button disabled={busy} onClick={()=>setQuestion(bundleExample)}>整理申请材料</button>
+            <button disabled={busy} onClick={()=>setQuestion('我刚上大一，按本校学院推免政策该准备什么？')}>查询本校推免政策</button>
+          </div>}
           <div className="composer">
-            <textarea aria-label="对话问题" rows={1} placeholder={running?'补充本轮要求，或排到下一轮':'输入问题，Enter 发送，Shift + Enter 换行'} value={question} onChange={e=>setQuestion(e.target.value)}
+            <textarea aria-label="对话问题" rows={1} placeholder={running?(last?.workflow?'排到下一轮':'补充本轮要求，或排到下一轮'):'输入问题，Enter 发送，Shift + Enter 换行'} value={question} onChange={e=>setQuestion(e.target.value)}
               onKeyDown={e=>{
                 if(e.key!=='Enter'||e.shiftKey||e.nativeEvent.isComposing)return
                 e.preventDefault()
-                if(running)enqueue('steer')
+                if(running)enqueue(last?.workflow?'followup':'steer')
                 else send()
               }}/>
             <div className="composer-actions">
+              {!running&&['综合规划','申请与面试'].includes(role)&&<MaterialPicker files={files} disabled={busy} onChange={next=>{
+                setFiles(next);if(next.length&&!question.trim())setQuestion('帮我整理申请材料并合并成 PDF')
+              }}/>}
               {!running&&<button className="btn ghost" disabled={busy} onClick={()=>reset('')}><Compass size={15}/>切换智能体</button>}
               {running?<><button className="btn danger" disabled={stopping} onClick={stop}><Square size={14}/>{stopping?'正在停止':'停止生成'}</button>
                 {!stopping&&<><button className="btn" onClick={()=>enqueue('followup')} disabled={busy||!question.trim()}>稍后发送</button>
-                  <button className="btn primary" onClick={()=>enqueue('steer')} disabled={busy||!question.trim()}>插话</button></>}</>:
+                  {!last?.workflow&&<button className="btn primary" onClick={()=>enqueue('steer')} disabled={busy||!question.trim()}>插话</button>}</>}</>:
                 <button className="btn primary" onClick={()=>send()} disabled={busy||!question.trim()}><ArrowUp size={16}/>发送</button>}</div>
           </div>
-          <div className="small dim advisor-note">{running?'Enter 插话 · 稍后发送会另起一轮':'招生条件以学校官网为准。'}</div>
+          <div className="small dim advisor-note">{running?(last?.workflow?'Enter 排到下一轮':'Enter 插话 · 稍后发送会另起一轮'):files.length?'已选材料仅本次在本机使用，发送前可点已选清单修改。':'材料整理、政策核验、院校定位在本机处理，普通聊天发给当前模型。'}</div>
           </div>
         </section>}
       </div>}

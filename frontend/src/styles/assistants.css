@@ -26,3 +26,12 @@
 .hub-card strong {font-size:17px}
 .hub-card span {grid-column:1/-1;color:var(--text-2);line-height:1.75;font-size:14px}
 .hub > .pl-tabs {flex-shrink:0}
+.assistant-file-list { max-height:35vh;overflow:auto }
+.assistant-file-list>div { display:flex;align-items:center;justify-content:space-between;gap:10px;overflow-wrap:anywhere }
+.assistant-workflow { margin:12px 0;line-height:1.7;overflow-wrap:anywhere }
+.assistant-workflow .pl-row { margin-top:10px;flex-wrap:wrap }
+.assistant-workflow .btn { white-space:normal;height:auto }
+.assistant-workflow summary { cursor:pointer;font-weight:600 }
+.assistant-examples { display:flex;gap:14px;margin:0 0 6px 5px }
+.assistant-examples button { color:#456598;font-size:12px;background:transparent;border:0;cursor:pointer }
+.assistant-examples button:hover { text-decoration:underline }

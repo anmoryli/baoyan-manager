@@ -9,7 +9,7 @@ import { Term } from '../components/Term'
 import { AskAiButton } from '../components/AskAiButton'
 
 const SECTIONS: { title: string; desc?: string; keys: string[] }[] = [
-  { title: '基本信息', keys: ['name', 'undergrad_school', 'major', 'grade', 'grad_year', 'qualification'] },
+  { title: '基本信息', keys: ['name', 'undergrad_school', 'undergrad_college', 'major', 'grade', 'grad_year', 'qualification'] },
   { title: '成绩与英语', desc: '这些数据用于比对招生条件。空着的项在 AI 定位里会显示为“缺少证据”。', keys: ['rank', 'rank_total', 'gpa', 'cet4', 'cet6', 'ielts', 'toefl'] },
   { title: '科研与竞赛', keys: ['research', 'competitions'] },
   { title: '意向', keys: ['interests', 'region_pref', 'advisor'] },
@@ -124,7 +124,7 @@ export default function Profile() {
   if (loading) return <Loading large />
 
   const renderInput = (key: string) => {
-    const label = byKey[key]?.label || key
+    const label = byKey[key]?.label || (key==='undergrad_college'?'本科院系':key)
     const v = values[key] ?? ''
     if (key === 'qualification') {
       return (
@@ -246,7 +246,7 @@ export default function Profile() {
               <dl>
                 {section.keys.map(k => (
                   <div key={k} className={LONG_KEYS.includes(k) || k === 'region_pref' ? 'full' : ''}>
-                    <dt>{byKey[k]?.label || k}</dt>
+                    <dt>{byKey[k]?.label || (k==='undergrad_college'?'本科院系':k)}</dt>
                     <dd>{values[k]?.trim() ? values[k] : <span className="dim">—</span>}
                       {k === 'rank' && pct && <span className="tag info">前 {pct}</span>}
                       {provenance(k)}

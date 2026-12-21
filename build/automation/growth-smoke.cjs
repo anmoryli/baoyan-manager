@@ -60,6 +60,28 @@ async function run(){
     await click('AI 助手')
     await text('今天想先解决哪件事？').waitFor()
     assert.equal(await page.getByText('早期定位记录').count(),0)
+    // 用本地生成的双栏 PDF 验证本轮授权、文件筛选及下载，避免访问真实高校。
+    await click('整理申请材料')
+    await click('添加材料')
+    await page.getByLabel('选择材料文件').setInputFiles([
+      {name:'成绩单.pdf',mimeType:'application/pdf',buffer:require('node:fs').readFileSync(process.argv[3])},
+      {name:'忽略.exe',mimeType:'application/octet-stream',buffer:Buffer.from('skip')}
+    ])
+    await text('已跳过 1 个不支持的文件。').waitFor()
+    await click('确认选用 1 份')
+    await click('发送')
+    await text('成绩单.pdf').waitFor({timeout:15000})
+    const downloaded=page.waitForEvent('download')
+    await click('下载 PDF')
+    assert.equal(await (await downloaded).failure(),null)
+    await click('预览 PDF')
+    await page.locator('canvas').first().waitFor()
+    await page.reload()
+    await text('今天想先解决哪件事？').waitFor()
+    await page.getByLabel('对话问题').fill('把我想去华东师大写进长期记忆')
+    await click('发送')
+    await page.getByText(/已核对长期记忆/).first().waitFor()
+    await click('新建会话')
     await page.getByLabel('对话问题').fill('我的目标绩点是3.8，请安排本周任务')
     await page.getByLabel('对话问题').press('Enter')
     await page.getByRole('button',{name:/加入/}).click({timeout:20000})
