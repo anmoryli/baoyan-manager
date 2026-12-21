@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Sparkles } from 'lucide-react'
 import { api } from '../lib/api'
+import { followTurn, stopTurn, type Preview } from '../lib/assistant'
 import { batchGrowth, GrowthRecord, saveGrowth } from '../lib/growth'
 import { labels, sourceLink, studyInput, today } from '../lib/planning'
 
@@ -35,7 +36,10 @@ export default function GrowthCoach({rows,term,reload}:Props){
   const [selected,select]=useState<number[]>(params.get('select')?[Number(params.get('select'))]:[])
   const [question,ask]=useState(prompts[0])
   const [metrics,setMetrics]=useState(false)
-  const [preview,setPreview]=useState<{text:string,destination:string,model:string}>()
+  const [preview,setPreview]=useState<Preview>()
+  const [live,setLive]=useState('')
+  const [partial,setPartial]=useState('')
+  const [memory,setMemory]=useState(true)
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [choice,choose]=useState<number>()
@@ -43,7 +47,7 @@ export default function GrowthCoach({rows,term,reload}:Props){
   const reports=rows.filter(r=>r.kind==='advice')
   const report=reports.find(r=>r.id===choice)||reports[0]
   const sources=rows.filter(r=>selected.includes(r.id))
-  useEffect(()=>{setPreview(undefined)},[selected,question,metrics])
+  useEffect(()=>{setPreview(undefined)},[selected,question,metrics,memory])
   async function run(work:()=>Promise<void>){
     if(busy)return
     setBusy(true);setError('')
@@ -56,14 +60,19 @@ export default function GrowthCoach({rows,term,reload}:Props){
         const r=await api('/api/study/calculate',{body:studyInput(rows)})
         lines.push('[测算] '+JSON.stringify({学期:r.terms,目标:r.goal,方案:r.scenarios}))
       }
-      const {destination,model}=await api('/api/growth/advisor')
-      setPreview({destination,model,text:lines.join('\n')})
+      const r=await api('/api/assistant/preview',{body:{role:'成长助手',memory,question:lines.join('\n')}})
+      setPreview({...r.preview,question})
     })
   }
   function send(){
     if(!preview)return
     run(async()=>{
-      const {answer}=await api('/api/growth/advisor',{body:{...preview,consent:true}})
+      const {id}=await api('/api/assistant/runs',{body:{...preview,consent:true}})
+      setLive(id);setPartial('');setPreview(undefined)
+      const resultTurn=await followTurn(id,t=>setPartial(t.answer)).finally(()=>setLive(''))
+      if(resultTurn.status!=='done')throw Error(resultTurn.error||'已停止生成')
+      const answer=resultTurn.answer
+      setPartial('')
       const tasks=answer.split('\n').filter((s:string)=>/^任务\|[^|]+\|/.test(s.trim())).map((s:string)=>{
         const [,title,date]=s.trim().split('|')
         return {title:title.trim(),due:/^\d{4}-\d{2}-\d{2}$/.test(date)?date:''}
@@ -116,6 +125,8 @@ export default function GrowthCoach({rows,term,reload}:Props){
       .sort((a,b)=>Number(selected.includes(b.id))-Number(selected.includes(a.id))).slice(0,100).map(r=>
       <label key={r.id}><input type="checkbox" checked={selected.includes(r.id)} onChange={e=>select(e.target.checked?[...selected,r.id]:selected.filter(id=>id!==r.id))}/>{labels[r.kind]} · {r.title}</label>)}</div>
     <label><input type="checkbox" checked={metrics} onChange={e=>setMetrics(e.target.checked)}/> 附上绩点、目标与资格测算明细</label>
+    <label><input type="checkbox" checked={memory} onChange={e=>setMemory(e.target.checked)}/> 引用相关长期记忆</label>
+    <p><Link to="/ai">管理模型与记忆</Link></p>
     <select className="select" aria-label="常用问题" value={prompts.includes(question)?question:''} onChange={e=>ask(e.target.value)}>
       <option value="">自定义问题</option>{prompts.map(p=><option key={p}>{p}</option>)}</select>
     <textarea className="textarea" rows={3} aria-label="问题" value={question} onChange={e=>ask(e.target.value)}/>
@@ -125,6 +136,8 @@ export default function GrowthCoach({rows,term,reload}:Props){
       <button className="btn primary" disabled={busy} onClick={send}>同意并发送本次文字</button>
       <button className="btn" disabled={busy} onClick={()=>setPreview(undefined)}>取消</button></div>}
     {error&&<p role="alert">{error}</p>}
+    {live&&<button className="btn danger" onClick={()=>stopTurn(live).catch(e=>setError(e.message))}>停止生成</button>}
+    {partial&&<p className="pl-text">{partial}</p>}
   </section><section><h2>建议与来源</h2>
     {!report?<p>回答会保存在本机。你可以逐项采纳任务，或撤销未修改的任务。</p>:<>
       <select className="select" aria-label="历史回答" value={report.id} onChange={e=>choose(+e.target.value)}>{reports.map(r=><option key={r.id} value={r.id}>{r.title} · {r.updated_at}</option>)}</select>

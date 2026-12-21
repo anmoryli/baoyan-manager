@@ -17,6 +17,7 @@ import Materials from './pages/Materials'
 import Applications from './pages/Applications'
 import Schedule from './pages/Schedule'
 import AiAdvisor from './pages/AiAdvisor'
+import Assistants from './pages/Assistants'
 import Manual from './pages/Manual'
 import Privacy from './pages/Privacy'
 import { DeviceGate } from './components/DeviceGate'
@@ -53,7 +54,8 @@ function Shell() {
             <Route path="/applications" element={<Applications />} />
             <Route path="/applications/:id" element={<Applications />} />
             <Route path="/schedule" element={<Schedule />} />
-            <Route path="/ai" element={<AiAdvisor />} />
+            <Route path="/ai" element={<Assistants />} />
+            <Route path="/ai/records" element={<AiAdvisor />} />
             <Route path="/manual" element={<Manual />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/about" element={<About />} />
