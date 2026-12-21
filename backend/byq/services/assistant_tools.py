@@ -100,4 +100,3 @@ def read(user, role, name, keyword=""):
     parents = {r["id"] for r in entries if r["kind"] == "project" and r["data"].get("type") in LABELS[name]}
     return [[r["title"], r["data"].get("type"), r["data"].get("state"), r["data"].get("deadlines")]
             for r in entries if (r["id"] in parents or r["data"].get("projectId") in parents) and keyword in r["title"]][:40]
-
