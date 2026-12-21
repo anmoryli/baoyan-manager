@@ -61,6 +61,16 @@ def route(question, role, previous=None, attached=False):
     college = COLLEGE.search(text)
     previous = previous or {}
     kind = None
+    # 排除项按学校分别保存，用户可在长期记忆里单独停用。
+    exclusion = re.fullmatch(r"(?:请|帮我)?记住[，,:：]?(?:以后)?(?:不要再?|别再?|不|不用)(?:给我|向我)?推荐(.+?)[。！]?",text)
+    if exclusion:
+        rest = exclusion[1]
+        for school in schools:
+            rest = rest.replace(school,"")
+        for alias,school in ALIASES.items():
+            if school in schools:
+                rest = rest.replace(alias,"")
+        return dict(kind="remember",exclude=True,schools=schools if re.fullmatch("[和、，,及]*",rest) else [])
     if re.search("记住|存入记忆|写进长期记忆|记到长期记忆|写入长期记忆|加入长期记忆|记下来|记一下", text) and not re.search("别记|不用|无需|不要|别把|忘记|不想|假如|如果|比如|朋友|同学|记住了|记住吗|记住没",text):
         return dict(kind="remember",schools=schools)
     if re.search("记住了|记得|记忆里|目标院校是(?:哪|什么|谁|[？?]|$)|写进去了吗|保存了吗",text):
@@ -207,6 +217,14 @@ def memory_reply(turn, task):
     question = turn.question.strip()
     if task["kind"]=="remember":
         schools = task["schools"]
+        if task.get("exclude"):
+            if not 1 <= len(schools) <= 12:
+                return "没有写入。请直接列出要排除的学校，例如「记住，以后不要推荐四川大学」。"
+            memory.ingest(turn.user,question,turn.role,turn.id,turn.thread,[
+                dict(title="择校排除·"+s,content=s,quote=question,explicit=True,importance=1,kind="constraint")
+                for s in schools])
+            confirmed = excluded_schools(turn.user)
+            return "\n".join(s+("已从后续定位中排除。" if s in confirmed else "的排除设置未确认。") for s in schools)
         target = schools and re.search(r"想去|想上|目标|想报|申请|心仪|意向|想考",question)
         value = "、".join(schools) if target else re.sub(
             r"^(请|帮我|麻烦)?(你)?(记住|记下|记一下|把)|(?:写进|写入|加入|存入)(?:长期)?记忆[里中]?[。！]?$","",question).strip(" ：:，")
@@ -306,18 +324,30 @@ def bundle(turn, task, profile):
 
 
 
+def excluded_schools(user):
+    from . import memory
+    return {r["content"] for r in memory.search(user,enabled_only=True)
+            if r["title"]=="择校排除·"+r["content"]}
+
+
 def recommend(turn, task, profile):
     from . import official_lookup
     info = turn.state["workflow"]
     lines = [rank_text(profile)]
     checked = []
+    excluded = excluded_schools(turn.user)
     if task["schools"]:
         for school in task["schools"]:
+            if school in excluded:
+                lines.append(f"{school}已按你的择校偏好排除。可在长期记忆中停用这条设置。")
+                continue
             checked.extend(lookup(turn,school,task["college"],task["year"],"apply")[:3])
+        if all(s in excluded for s in task["schools"]):
+            return "\n".join(lines)
     else:
         progress(turn,"从本机通知筛选专业相符且报名有效的院系")
         pool = notices.search({"discipline":profile.get("major",""),"per_page":100})["items"]
-        seen = set()
+        seen = set(excluded)
         for row in pool:
             turn.check()
             if not official_lookup._matches(row["title"],"apply") or not positioning.available(row) or row.get("is_aggregator") or row.get("school") in seen:

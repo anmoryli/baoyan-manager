@@ -67,6 +67,17 @@ def test_memory_receipt_and_identity(local):
     assert "专业共 120 人" in finish(local,start(local,"我的排名多少"))["answer"]
 
 
+def test_school_exclusions(local,monkeypatch):
+    db.set_setting("ops_user_id","exclusion-user")
+    def forbidden(*args,**kwargs):
+        pytest.fail("排除的学校不应继续查官网")
+    monkeypatch.setattr(official_lookup,"search",forbidden)
+    answer = finish(local,start(local,"记住，以后不要推荐川大和武大"))["answer"]
+    assert answer.count("已从后续定位中排除")==2
+    assert "按你的择校偏好排除" in finish(local,start(local,"四川大学能申请吗"))["answer"]
+    assert "没有写入" in finish(local,start(local,"记住，不推荐川大但推荐其他学校"))["answer"]
+
+
 def test_supplement_college_and_year(local,monkeypatch):
     monkeypatch.setattr(official_lookup,"search",lambda *a,**kw:[])
     assert "没有课程记录" in finish(local,start(local,"我的绩点是多少"))["answer"]
