@@ -16,6 +16,18 @@ with tempfile.TemporaryDirectory() as folder:
     from byq.app import create_app
     from werkzeug.serving import make_server
     from flask import request
+    import pymupdf
+
+    # 模拟教务系统按列逆序写入的双栏成绩单。
+    transcript = Path(folder) / "成绩单.pdf"
+    with pymupdf.open() as doc:
+        page = doc.new_page(width=800)
+        for i, row in enumerate([["课程名称", "学分", "成绩", "绩点"] * 2,
+                                 ["第一学期", "", "", "", "第二学期"],
+                                 ["高等数学", "3", "90", "4", "大学英语", "2", "80", "3"]]):
+            for j, value in reversed(list(enumerate(row))):
+                page.insert_text((20 + j * 95, 40 + i * 22), value, fontname="china-s", fontsize=10)
+        doc.save(transcript)
 
     config.STATIC_DIR = root / "build/win/resources/static"
     app = create_app(False, False)
@@ -39,7 +51,7 @@ with tempfile.TemporaryDirectory() as folder:
                       BYQ_AI_MODEL="demo", BYQ_AI_API_KEY="test-only")
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        subprocess.run(["node", str(root / "build/automation/growth-smoke.cjs"), str(srv.server_port)], check=True)
+        subprocess.run(["node", str(root / "build/automation/growth-smoke.cjs"), str(srv.server_port), str(transcript)], check=True)
         assert len(calls) == 2 and "准备数学建模" in calls[0] and "测试科研" not in calls[0]
         assert "准备数学建模" not in calls[1]
     finally:
