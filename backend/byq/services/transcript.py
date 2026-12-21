@@ -71,6 +71,41 @@ def scan(image):
             yield (sum(yy)/4, max(yy)-min(yy), min(xx)/im.width, max(xx)/im.width, clean(text), float(confidence))
 
 
+def ruled_courses(page):
+    """教务处常把一张长表折成几栏。先沿边框还原单元格，再从左到右逐栏读。"""
+    grid = []
+    has_course = False
+    for table in page.find_tables().tables:
+        rows = table.extract()
+        if not rows:
+            continue
+        # 页底汇总会增加额外的分隔线。合并单元格留下的空位要保留原下标。
+        fields = [(i, HEADERS.get(compact(v))) for i, v in enumerate(rows[0]) if v]
+        starts = [i for i, (_, key) in enumerate(fields) if key == "name"]
+        if not starts or starts[0] != 0:
+            continue
+        for start, end in zip(starts, starts[1:] + [len(fields)]):
+            columns = fields[start:end]
+            if not {"credit", "score"} <= {key for _, key in columns}:
+                continue
+            # 统一成单栏坐标，跨栏和续页沿用上一门课的学期。
+            grid.append([(j, j+.8, compact(rows[0][i]), 1) for j, (i, _) in enumerate(columns)])
+            for row in rows[1:]:
+                cells = [(j, j+.8, row[i].replace("\n", "").strip(), 1)
+                         for j, (i, _) in enumerate(columns) if row[i] and row[i].strip()]
+                if not cells:
+                    continue
+                title = compact(cells[0][2])
+                if re.match(r"以下空白|毕业设计.*题目|毕业应取得|历年平均|已获得总学分", title):
+                    break
+                if cells[0][0] == 0:
+                    grid.append(cells)
+                    if any(columns[c[0]][1] in ("credit", "score") for c in cells):
+                        has_course = True
+    # 只有表头带文字层的扫描件继续走原来的识别流程。
+    return grid if has_course else []
+
+
 def pages(name, raw):
     ext = Path(name).suffix.lower()
     if ext == ".pdf":
@@ -79,9 +114,16 @@ def pages(name, raw):
             if doc.needs_pass or len(doc)>100:
                 raise ValueError("请上传已解密的 PDF，一次最多 100 页")
             for page in doc:
-                width = page.cropbox.width
-                words = [((y+b)/2, b-y, x/width, a/width, clean(t), 1)
-                         for x,y,a,b,t,*_ in page.get_text("words") if t.strip() and "�" not in t]
+                if page.get_drawings() and (grid := ruled_courses(page)):
+                    yield f"第 {page.number+1} 页", False, grid
+                    continue
+                # 文字坐标以未旋转页面为准，先转到阅读方向再按行排序。
+                width = page.rect.width
+                words = []
+                for x,y,a,b,t,*_ in page.get_text("words"):
+                    if t.strip() and "�" not in t:
+                        box = pymupdf.Rect(x,y,a,b) * page.rotation_matrix
+                        words.append(((box.y0+box.y1)/2, box.height, box.x0/width, box.x1/width, clean(t), 1))
                 # 扫描页也可能带有电子页码、水印或标题。
                 scanned = not any(NUMBER.fullmatch(w[4]) for w in words) or len(words)<4
                 if any(len(LABEL.findall(w[4])) >= 2 for w in words):

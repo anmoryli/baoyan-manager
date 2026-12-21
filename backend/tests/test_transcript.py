@@ -65,3 +65,35 @@ def test_scan_pdf():
         rows = parse_transcript("扫描.pdf", doc.tobytes())["rows"]
     assert [(r["name"],r["score"],r["scanned"]) for r in rows] == [
         ("高等数学","92","1"), ("大学英语","86","1")]
+
+
+def test_rotated_ruled_transcript():
+    # 三栏共用一张横向纸。表头分两行，第二栏和下一页都接着上一栏的学期。
+    with pymupdf.open() as doc:
+        for n in range(2):
+            p = doc.new_page(width=180, height=720)
+            p.set_rotation(90)
+            matrix = p.derotation_matrix
+            for side in range(3):
+                x = 10 + side*230
+                for i, cells in enumerate([
+                    ["课 程\n名 称", "性\n质", "学\n分", "成\n绩", "绩\n点"],
+                    ["2024-2025学年 第1学期"] if not n and not side else [],
+                    [["数学", "英语", "物理"][side] if not n else "实践", "必修", "1.5", "92.5", "4.0"],
+                    ["历年平均成绩", "", "20", "90", "3.8"],
+                ]):
+                    if n and side and i == 2:
+                        cells = []
+                    y = 10 + i*32
+                    edges = [0, 100, 130, 160, 195, 220]
+                    for j, text in enumerate(cells):
+                        left = x + edges[j]
+                        right = x + (220 if len(cells) == 1 else edges[j+1])
+                        p.draw_rect(pymupdf.Rect(left, y, right, y+32)*matrix)
+                        p.insert_text(pymupdf.Point(left+3, y+12)*matrix, text,
+                                      fontsize=8, fontname="china-s", rotate=90)
+        rows = parse_transcript("横向.pdf", doc.tobytes())["rows"]
+    assert [r["name"] for r in rows] == ["数学", "英语", "物理", "实践"]
+    for row in rows:
+        assert row["term"] == "2024-2025学年第1学期"
+        assert [row[k] for k in ("category", "credit", "score", "gpa")] == ["必修", "1.5", "92.5", "4.0"]
