@@ -1,7 +1,7 @@
 import { ResizeHandle } from './ResizeHandle'
 import React from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
-import { Bell, BookOpen, Calendar, Compass, FileText, FolderOpen, Home, Info, Layers, ShieldCheck } from 'lucide-react'
+import { Bell, BookOpen, Calendar, FileText, FolderOpen, Home, Info, Layers, MessageSquare, ShieldCheck } from 'lucide-react'
 import { useApp } from '../state'
 import { RightPanel } from './PdfViewer'
 import { cx } from '../lib/format'
@@ -18,7 +18,7 @@ const NAV = [
   { to: '/materials', label: '材料库', icon: FolderOpen },
   { to: '/applications', label: '多校申请', icon: Layers },
   { to: '/schedule', label: '保研日程', icon: Calendar },
-  { to: '/ai', label: 'AI 定位', icon: Compass },
+  { to: '/ai', label: 'AI 助手', icon: MessageSquare },
 ]
 const NAV2 = [
   { to: '/manual', label: '使用手册', icon: BookOpen },

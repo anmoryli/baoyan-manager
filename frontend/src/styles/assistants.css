@@ -28,7 +28,11 @@
 .hub-pending { padding:12px 18px; background:var(--warn-soft); overflow:auto; max-height:220px; overflow-wrap:anywhere }
 .hub-compose { margin:10px 16px 16px; padding:12px 16px; border:1px solid var(--border); border-radius:12px; box-shadow:var(--shadow) }
 .hub-compose textarea { border:none; width:100%; resize:vertical; max-height:170px; margin:7px 0; padding:6px }
-.hub-compose .pl-row { margin:0 }
+.hub-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.hub-actions small {margin-right:auto}
+.hub-queue {overflow:auto;max-height:115px;flex-shrink:0;background:var(--surface-2);padding:8px 16px;font-size:13px;line-height:1.7;overflow-wrap:anywhere}
+.hub-queue b {margin-right:12px;color:var(--accent)}
+.hub-log [role=status] {color:var(--text-2);border-left:3px solid var(--accent);padding-left:8px}
 .hub-gallery {overflow:auto;padding:6px 4px 20px}
 .hub-gallery header {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
 .hub-gallery h1 {font-size:24px}
@@ -48,5 +52,7 @@
   .hub-grid aside h3 { display:none }
   .hub-grid aside .btn { width:auto }
   .hub-intro { margin-top:4px }
+  .hub-actions small {flex-basis:100%}
+  .hub-actions button {padding:6px 9px}
   .hub-compose { margin:6px; padding:8px }
 }

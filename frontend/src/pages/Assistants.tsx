@@ -4,7 +4,7 @@ import { BookmarkPlus, History, Plus, Send, Square } from 'lucide-react'
 import GrowthCoach from '../components/GrowthCoach'
 import { Compass, GraduationCap, Heart, BookOpen, Trophy, Microscope, Briefcase, MessagesSquare } from 'lucide-react'
 import { api } from '../lib/api'
-import { followTurn, stopTurn, type Turn } from '../lib/assistant'
+import { enqueueTurn, followTurn, inProgress, stopTurn, type Turn } from '../lib/assistant'
 import { Modal, useToast } from '../components/ui'
 import MemorySettings from '../components/MemorySettings'
 import McpSettings from '../components/McpSettings'
@@ -25,7 +25,7 @@ const examples:Record<string,string>={
 const icons=[Compass,GraduationCap,Heart,BookOpen,Trophy,Microscope,Briefcase,MessagesSquare]
 const colors=['#366ed1','#7352bb','#c94d73','#058476','#b36a12','#32809c','#996035','#5367b8']
 const pages=['对话','长期记忆','模型设置','MCP 工具']
-const status:Record<string,string>={running:'正在生成',cancelled:'已停止',failed:'生成中断',done:'完成'}
+const status:Record<string,string>={running:'正在生成',stopping:'正在停止',cancelled:'已停止',failed:'生成中断',done:'完成'}
 type Memo={title:string;content:string;source:string}
 type Models={items:{id:string;name:string;model:string}[];selected:string}
 
@@ -49,6 +49,7 @@ export default function Assistants(){
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
   const [live,setLive]=useState('')
+  const [stopRequested,setStopRequested]=useState('')
   const [pinned,setPinned]=useState(true)
   const log=useRef<HTMLDivElement>(null)
   const mounted=useRef(true)
@@ -56,6 +57,8 @@ export default function Assistants(){
   const last=messages[messages.length-1]
   const privateChat=role==='心理支持'
   const running=!!live
+  const stopping=running&&(stopRequested===live||last?.status==='stopping')
+  const queued=last?.queued
   function fail(e:Error){setError(e.message)}
   async function loadModels(){setModels(await api('/api/models'))}
   async function refresh(){
@@ -70,7 +73,7 @@ export default function Assistants(){
     if(loc.state||loc.search)navigate(loc.pathname,{replace:true,state:null})
     Promise.all([refresh(),loadModels()]).then(([r])=>{
       if(!active)return
-      const current=r.items.find((t:Turn)=>t.status==='running')
+      const current=r.items.find(inProgress)
       if(current&&!launch&&!requested)void open(current)
       else if(launch?.autoStart&&!launch.context.material_id)send(launch.question)
     }).catch(fail)
@@ -93,7 +96,18 @@ export default function Assistants(){
     const seq=++generation.current
     const active=()=>mounted.current&&seq===generation.current
     try{
-      await followTurn(id,t=>setMessages(prev=>prev.map(row=>row.id===id?{...row,...t}:row)),active)
+      // 后续消息会创建新一轮。取回整个会话以补齐问题、模型和在后台完成的轮次。
+      while(active()){
+        const finished=await followTurn(id,t=>setMessages(prev=>prev.map(row=>row.id===t.id?{...row,...t}:row)),active)
+        if(!active()||!finished.next_id)break
+        const {items}=await api<{items:Turn[]}>('/api/assistant',{query:{thread:finished.thread}})
+        if(!active())return
+        setMessages(items)
+        const pending=items.find(inProgress)
+        if(!pending)break
+        id=pending.id
+        setLive(id)
+      }
       if(active())await refresh()
     }catch(e:any){if(active())fail(e)}
     finally{if(active())setLive('')}
@@ -102,7 +116,7 @@ export default function Assistants(){
     return run(async()=>{
       const r=await api('/api/assistant',{query:{thread:row.thread}})
       reset(row.role);setThread(row.thread);setMessages(r.items)
-      const pending=r.items.find((t:Turn)=>t.status==='running')
+      const pending=r.items.find(inProgress)
       if(pending)void follow(pending.id)
     })
   }
@@ -116,6 +130,20 @@ export default function Assistants(){
       setQuestion('');setLaunch(null);void follow(started.id)
     })
   }
+  function enqueue(mode:'steer'|'followup'){
+    if(!running||busy||stopping||!question.trim())return
+    const value=question
+    run(async()=>{
+      await enqueueTurn(live,mode,value)
+      setQuestion(current=>current===value?'':current)
+      setPinned(true)
+    })
+  }
+  async function stop(){
+    setStopRequested(live)
+    try{await stopTurn(live)}
+    catch(e:any){setStopRequested('');fail(e)}
+  }
   function remember(turn:Turn){
     setMemo({title:'私密心理摘要',content:'',
       source:'私密心理摘要'+' · '+turn.id})
@@ -124,13 +152,19 @@ export default function Assistants(){
     <nav className="pl-tabs">{pages.map(p=><button key={p} aria-pressed={panel===p} disabled={(running||busy)&&p!=='对话'} onClick={()=>setPanel(p)}>{p==='对话'?'智能体':p}</button>)}
     </nav>
     {error&&<p role="alert">{error}</p>}
-    {panel==='长期记忆'?<MemorySettings/>:panel==='模型设置'?<ModelSettings onChange={()=>loadModels().catch(fail)}/>:panel==='MCP 工具'?<McpSettings/>:
+    {panel==='长期记忆'?<MemorySettings openSource={(thread,id)=>run(async()=>{
+      const {items}=await api<{items:Turn[]}>('/api/assistant',{query:{thread}})
+      const source=items.find(t=>t.id===id)
+      if(!source)throw new Error('原对话已找不到了')
+      reset(source.role);setPanel('对话');setThread(thread);setMessages(items);setPinned(false)
+      requestAnimationFrame(()=>document.getElementById('turn-'+id)?.scrollIntoView({block:'center'}))
+    })}/>:panel==='模型设置'?<ModelSettings onChange={()=>loadModels().catch(fail)}/>:panel==='MCP 工具'?<McpSettings/>:
       <div className="hub-grid">
         <aside>{role&&<button className="btn" disabled={busy||running} onClick={()=>reset("")}>全部智能体</button>}{role&&<button className="btn soft" disabled={running||busy} onClick={()=>reset(role)}><Plus size={15}/>新对话</button>}
           <h3>最近对话</h3>
           {history.map(t=><button key={t.id} className="hub-history" aria-pressed={t.thread===thread} disabled={running||busy} onClick={()=>open(t)}>
             <small>{t.role} · {t.created_at.slice(5,16).replace('T',' ')}</small>
-            <span>{t.role==='心理支持'?'私密对话':t.question}</span>{t.status==='running'&&'正在生成'}</button>)}
+            <span>{t.role==='心理支持'?'私密对话':t.question}</span>{inProgress(t)&&status[t.status]}</button>)}
           {!history.length&&<p className="muted">发送第一条消息后，对话会保存在本机。</p>}
           <Link className="btn sm" to="/ai/records"><History size={15}/>早期定位记录</Link>
         </aside>
@@ -152,28 +186,45 @@ export default function Assistants(){
               <p>{privateChat?'这里可以聊聊压力和感受。对话记录留在本机，消息发给所选模型，私密内容不自动写入共享记忆。这里提供日常支持，诊断和治疗请联系专业人员。':
                 '发送时自动参考相关记忆和'}{!privateChat&&roles[role]?.join('、')}{record&&' · 已关联当前记录'}{launch?.context.material_id&&' · 发送将附带所选材料正文'}</p>
               <button className="btn soft" disabled={busy} onClick={()=>send(examples[role])}>{examples[role]}</button></div>}
-            {messages.map(t=><article key={t.id}>
+            {messages.map(t=><article key={t.id} id={'turn-'+t.id}>
               <div className="hub-user">{t.question}</div>
               <small>{t.role}　{t.model}　{status[t.status]}</small>
               {!!t.trace?.length&&<details><summary>记忆与工具 · {t.trace.length}</summary>{t.trace.map((s,i)=><p key={i}>{s}</p>)}</details>}
+              {t.steered?.map((value,i)=><div key={i} className="hub-user"><small>已插话　</small>{value}</div>)}
+              {t.trace?.filter(line=>/ · (未提交|已发出，结果未知)$/.test(line)).map((line,i)=><p key={i} role="status">{line}</p>)}
+              {!inProgress(t)&&t.queued&&[...t.queued.steer,...t.queued.followup].map((text,i)=>
+                <p key={i}>未发送　{text}</p>)}
               <div className="hub-answer">{t.answer}</div>
               {!privateChat&&t.status==='done'&&<GrowthCoach turn={t}/>}
               {t.error&&<p role="alert">{t.error}</p>}
-              {t.status!=='running'&&<div className="pl-row">
+              {!inProgress(t)&&<div className="pl-row">
                 {privateChat&&!!t.answer&&<button className="btn sm" onClick={()=>remember(t)}><BookmarkPlus size={14}/>写一份可共享摘要</button>}
                 <button className="btn sm" disabled={running} onClick={()=>setQuestion(t.question)}>重新提问</button></div>}
             </article>)}
           </div>
           {!pinned&&<button className="btn sm" onClick={()=>setPinned(true)}>回到最新</button>}
-          {last?.pending&&<div className="hub-pending"><b>外部工具请求 · {last.pending.server} / {last.pending.tool}</b>
+          {running&&!stopping&&last?.pending&&<div className="hub-pending"><b>外部工具请求 · {last.pending.server} / {last.pending.tool}</b>
             <p>{last.pending.url}</p><pre>{JSON.stringify(last.pending.arguments,null,2)}</pre>
             <p>允许后会向该服务发送以上参数，结果将返回当前模型。拒绝或超时后跳过本次调用。</p>
-            {[true,false].map(v=><button className="btn" key={String(v)} onClick={()=>api('/api/assistant/runs/'+live,{body:{ticket:last.pending?.ticket,approved:v}}).catch(fail)}>{v?'仅允许这次':'拒绝'}</button>)}</div>}
+            {[true,false].map(v=><button className="btn" key={String(v)} disabled={busy} onClick={()=>run(()=>api('/api/assistant/runs/'+live,{body:{ticket:last.pending?.ticket,approved:v}}))}>{v?'仅允许这次':'拒绝'}</button>)}</div>}
+          {running&&queued&&!!(queued.steer.length+queued.followup.length)&&<div className="hub-queue" aria-live="polite">
+            {queued.steer.map((value,i)=><p key={'s'+i}><b>待插话</b>{value}</p>)}
+            {queued.followup.map((value,i)=><p key={'f'+i}><b>稍后发送</b>{value}</p>)}
+            <small>停止生成会清空待发送的消息。</small>
+          </div>}
           <div className="hub-compose">
-            <textarea aria-label="对话问题" rows={3} placeholder="输入问题，Enter 发送，Shift + Enter 换行" value={question} onChange={e=>setQuestion(e.target.value)}
-              onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing&&!running&&!busy&&question.trim()){e.preventDefault();send()}}}/>
-            <div className="pl-row"><small>{running?'生成中，停止后会保留已收到的文字。':busy?'正在处理…':'Enter 发送 · Shift + Enter 换行'}</small>
-              {running?<button className="btn danger" onClick={()=>stopTurn(live).catch(fail)}><Square size={14}/>停止生成</button>:
+            <textarea aria-label="对话问题" rows={3} placeholder={running?'补充本轮要求，或排到下一轮':'输入问题，Enter 发送，Shift + Enter 换行'} value={question} onChange={e=>setQuestion(e.target.value)}
+              onKeyDown={e=>{
+                if(e.key!=='Enter'||e.shiftKey||e.nativeEvent.isComposing)return
+                e.preventDefault()
+                if(running)enqueue('steer')
+                else send()
+              }}/>
+            <div className="hub-actions">
+              <small>{stopping?'正在停止，已生成的文字会保留。':running?'Enter 插话 · 稍后发送会另起一轮':busy?'正在处理…':'Enter 发送 · Shift + Enter 换行'}</small>
+              {running?<><button className="btn danger" disabled={stopping} onClick={stop}><Square size={14}/>{stopping?'正在停止':'停止生成'}</button>
+                {!stopping&&<><button className="btn" onClick={()=>enqueue('followup')} disabled={busy||!question.trim()}>稍后发送</button>
+                  <button className="btn primary" onClick={()=>enqueue('steer')} disabled={busy||!question.trim()}>插话</button></>}</>:
                 <button className="btn primary" onClick={()=>send()} disabled={busy||!question.trim()}><Send size={14}/>发送</button>}</div>
           </div>
         </section>}

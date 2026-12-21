@@ -37,11 +37,15 @@ with tempfile.TemporaryDirectory() as folder:
     app.extensions["device_check"] = lambda: True
     logging.getLogger("werkzeug").setLevel(logging.ERROR)
     # 让学生端实际走一次模型客户端，测试资料只送到回环地址。
-    calls = []
+    calls, extractions = [], []
 
     @app.post("/v1/chat/completions")
     def local_model():
-        calls.append(request.json["messages"][-1]["content"])
+        messages = request.json["messages"]
+        if "长期记忆意图判断" in messages[0]["content"]:
+            extractions.append(messages[1]["content"])
+            return {"choices": [{"message": {"role": "assistant", "content": '{"facts":[]}'}}]}
+        calls.append(messages[-1]["content"])
         return {"id": "smoke", "object": "chat.completion", "created": 1, "model": "demo",
                 "choices": [{"index": 0, "finish_reason": "stop",
                              "message": {"role": "assistant", "content": "任务|核对竞赛资格|2027-03-02"}}]}
@@ -52,6 +56,7 @@ with tempfile.TemporaryDirectory() as folder:
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         subprocess.run(["node", str(root / "build/automation/growth-smoke.cjs"), str(srv.server_port), str(transcript)], check=True)
+        assert len(extractions) == 1 and extractions[0] in calls[0]
         assert len(calls) == 2 and "准备数学建模" in calls[0] and "测试科研" not in calls[0]
         assert "准备数学建模" not in calls[1]
     finally:

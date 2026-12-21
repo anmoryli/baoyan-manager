@@ -294,7 +294,7 @@ export default function Privacy() {
           <div className="grow">
             <div className="list-title">AI 对话</div>
             <div className="small muted" style={{ marginTop: 4 }}>
-              你在 AI 定位与问答中的提问和回答。回答引用了材料原文时，会先移除对应内容再同步。
+              你在 AI 全流程助手里的提问和回答。回答引用了材料原文时，会先移除对应内容再同步。
             </div>
             {notes.ai_chat && (
               <div className="small" style={{ marginTop: 8, color: 'var(--text-2)' }}>
@@ -450,7 +450,7 @@ export default function Privacy() {
           </div>
         </div>
         {(data.ai_messages || []).length === 0 ? (
-          <Empty title="还没有 AI 对话记录" desc="使用 AI 定位或问答后，这里会列出每条对话的共享状态。" />
+          <Empty title="还没有 AI 对话记录" desc="使用 AI 助手后，这里会列出每条对话的共享状态。" />
         ) : (
           <div className="stack" style={{ marginTop: 14 }}>
             {data.ai_messages.map((m) => {
