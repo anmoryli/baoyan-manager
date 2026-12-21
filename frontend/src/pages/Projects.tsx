@@ -253,6 +253,8 @@ export default function Projects() {
   }
   function display(r:Row) {
     const d=r.data, parent=r.kind==='projectEntry'?current:undefined
+    const area=parent?.data.type||d.type
+    const role=area==='竞赛'?'竞赛规划':area==='科研'?'科研指导':'实践与履历'
     const c=d.catalog
     const recorded=rows.find(x=>x.kind==='achievement'&&x.data.sourceId===r.id)
     return <article className="pj-paper" id={'project-'+r.id} key={r.id}>
@@ -271,14 +273,14 @@ export default function Projects() {
       <div className="pj-bar">
         {['论文','赛程'].includes(d.type) && <button className="btn soft" onClick={()=>setDraft({type:d.type,source:r,parent})}>{d.type==='论文'?'转投新一轮':'新增下一轮'}</button>}
         <button className="btn sm" onClick={()=>promote(r)}>{recorded?'更新成果':'收录为成果'}</button>
-        <Link className="btn sm" to={'/growth?tab=coach&select='+r.id}>请 AI 分析</Link>
+        <Link className="btn sm" to={'/ai?role='+role+'&select='+r.id}>请 AI 分析</Link>
         {recorded && <Link to={'/study?tab=claim&achievement='+recorded.id}>发起认定 →</Link>}
       </div>
     </article>
   }
   return <div className="main-inner pj">
     <div className="page-head"><div className="grow"><h1>项目与经历</h1><div className="page-desc">跟踪每轮进度，留存提交版本，挑选成果写入简历。</div></div>
-      <Link className="btn" to="/growth?tab=calendar">成长日程</Link>
+      <Link className="btn" to="/schedule?tab=growth">成长待办</Link>
       {type!=='简历' && type!=='成果中心' && <button className="btn primary" onClick={()=>setDraft({type})}><Plus size={16}/>新增{type}</button>}
     </div>
     <div className="pj-tabs">{[...categories,'成果中心','简历'].map(k=><button key={k} aria-pressed={type===k} onClick={()=>{setType(k);setQuery('')}}>{k}</button>)}</div>

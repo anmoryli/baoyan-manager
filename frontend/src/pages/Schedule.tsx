@@ -11,7 +11,7 @@ import type { EventItem } from '../lib/types'
 import { countdown, cx, fmtAgo, fmtDate, fmtDateTime, toLocalInput, todayStr, weekday } from '../lib/format'
 import { Callout, Confirm, Empty, Field, Loading, Modal, Segmented, Switch, Tabs, Tag, useToast } from '../components/ui'
 
-type Tab = 'calendar' | 'list' | 'mail'
+type Tab = 'calendar' | 'list' | 'growth' | 'mail'
 
 type MonthEntry = EventItem & { source?: string }
 type MonthData = { year: number; month: number; days: Record<string, MonthEntry[]>; first_weekday: number; days_in_month: number }
@@ -118,7 +118,7 @@ export default function Schedule() {
   const [sp, setSp] = useSearchParams()
 
   const tabParam = sp.get('tab')
-  const tab: Tab = tabParam === 'mail' || tabParam === 'list' ? tabParam : 'calendar'
+  const tab: Tab = tabParam === 'mail' || tabParam === 'list' || tabParam === 'growth' ? tabParam : 'calendar'
   const eventParam = sp.get('event')
   const applicationParam = sp.get('application')
 
@@ -474,7 +474,6 @@ export default function Schedule() {
         </div>
       </div>
 
-      <GrowthSummary schedule />
       {applicationParam && (
         <div className="card" style={{ marginBottom: 18 }}>
           <div className="card-title">
@@ -514,6 +513,7 @@ export default function Schedule() {
         tabs={[
           { key: 'calendar' as Tab, label: '日历', icon: <CalendarIcon size={14} /> },
           { key: 'list' as Tab, label: '列表', icon: <List size={14} /> },
+          { key: 'growth' as Tab, label: '成长待办' },
           { key: 'mail' as Tab, label: '邮件提醒', icon: <Mail size={14} />, count: reminders?.missed_count || 0 },
         ]}
         value={tab}
@@ -699,6 +699,7 @@ export default function Schedule() {
         </div>
       )}
 
+      {tab === 'growth' && <GrowthSummary events={events} />}
       {tab === 'mail' && <MailTab />}
 
       <Modal

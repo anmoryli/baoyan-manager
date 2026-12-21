@@ -1,17 +1,15 @@
 import { useEffect, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowUpRight, BookOpenCheck, CalendarDays, Check, Plus, Sparkles } from 'lucide-react'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
+import { BookOpenCheck, CalendarDays, Check, Plus } from 'lucide-react'
 import { useApp } from '../state'
 import { Modal, useToast } from '../components/ui'
 import GrowthImport from '../components/GrowthImport'
 import { batchGrowth, deleteGrowth, GrowthRecord, listGrowth, saveGrowth } from '../lib/growth'
-import { agenda, currentTerm, sourceLink, today } from '../lib/planning'
-import { api, fileUrl } from '../lib/api'
-import type { EventItem } from '../lib/types'
-import GrowthCoach from '../components/GrowthCoach'
+import { currentTerm, today } from '../lib/planning'
+import { fileUrl } from '../lib/api'
 import '../styles/planning.css'
 
-const tabs = {plan:'学期计划',policy:'本校政策',calendar:'全部截止',review:'学期复盘',coach:'AI 成长助手'}
+const tabs = {plan:'学期计划',policy:'本校政策',review:'学期复盘'}
 const termFields = {title:'学期',budget:'每周可用小时',graduate:'预计毕业日期',review:'复盘日期',summary:'本学期总结'}
 const policyFields = {title:'政策名称',school:'学校',college:'学院',major:'专业',year:'适用届别',issuer:'发布单位',start:'生效日期',end:'截止日期',url:'原文链接',source:'文件及页码',topic:'条款主题',clause:'条款原文',basis:'采用或搁置的依据'}
 const goalFields = {title:'目标或任务',term:'所属学期',area:'所属模块',person:'负责人',current:'当前值',target:'目标值',hours:'每周预计小时',due:'截止日期',time:'开始时间',until:'结束时间',note:'完成标准及待补证明'}
@@ -19,22 +17,20 @@ type Form = Record<string,any>
 type Edit = {kind:string,row?:GrowthRecord,form:Form}
 const modules = ['课程','竞赛','科研','社会实践','综合素质','申请','其他']
 
-export function Deadlines({rows,limit}:{rows:GrowthRecord[],limit?:number}) {
-  const list=agenda(rows)
-  if(!list.length) return <p className="muted">暂无待办日期，给学期目标或项目添加截止时间后会显示在这里。</p>
-  return <div className="pl-lines">{list.slice(0,limit).map(({row,due,title},i)=>{
-    const days=Math.round((Date.parse(due.slice(0,10))-Date.parse(today()))/86400000)
-    const clash=list.some(other=>other.row!==row && other.due===due && row.data.time && other.row.data.time &&
-      row.data.time<(other.row.data.until||'23:59') && other.row.data.time<(row.data.until||'23:59'))
-    return <Link key={i} to={sourceLink(row)}>
-      <time className={days<=0?'pl-late':''}>{days<0?'逾期 '+(-days)+' 天':days===0?'今天':due.slice(0,10)}</time>
-      <span>{title} {row.data.time} {clash && <b className="pl-late">时段重叠</b>}</span>
-      <small>{row.data.person} {row.data.hours && row.data.hours+' 小时/周'}</small><ArrowUpRight size={15}/>
-    </Link>
-  })}</div>
+export default function Growth() {
+  const [query]=useSearchParams()
+  // 保留已有书签和资料选择，跳转时替换旧历史记录。
+  if(query.get('tab')==='calendar')return <Navigate replace to="/schedule?tab=growth"/>
+  if(query.get('tab')==='coach'){
+    const next=new URLSearchParams(query)
+    next.delete('tab')
+    next.set('role','综合规划')
+    return <Navigate replace to={'/ai?'+next}/>
+  }
+  return <SemesterPlan/>
 }
 
-export default function Growth() {
+function SemesterPlan() {
   const [params,setParams]=useSearchParams()
   const tab=params.get('tab')||'plan'
   const [rows,setRows]=useState<GrowthRecord[]>([])
@@ -47,12 +43,7 @@ export default function Growth() {
   const {profileMap}=useApp()
   const toast=useToast()
   async function reload() {
-    const [items,events]=await Promise.all([listGrowth(),api<{items:EventItem[]}>('/api/events')])
-    // 保留申请日程原有入口。负编号只在列表展示时用，避免和成长记录重号。
-    for(const e of events.items) {
-      items.push({id:-Number(e.id),kind:'event',title:e.title,revision:0,updated_at:'',
-        data:{due:e.starts_at.slice(0,10),time:e.starts_at.slice(11,16),until:e.ends_at?.slice(11,16),done:e.done}})
-    }
+    const items=await listGrowth()
     setRows(items)
     setError('')
     return items
@@ -119,7 +110,7 @@ export default function Growth() {
     <div className="page-head"><div className="grow"><h1>大学成长计划</h1><p className="page-desc">从本校细则出发，按学期安排时间、核对成果。</p></div>
       <Link className="btn" to="/study?tab=threshold"><BookOpenCheck size={15}/>资格测算</Link>
       <button className="btn primary" onClick={()=>begin(tab==='policy'?'policy':'goal')}><Plus size={16}/>{tab==='policy'?'新增条款':'新建目标'}</button></div>
-    <div className="pl-tabs">{Object.entries(tabs).map(([key,label])=><button key={key} aria-pressed={tab===key} onClick={()=>setParams({tab:key})}>{key==='coach'&&<Sparkles size={15}/>}{label}</button>)}</div>
+    <div className="pl-tabs">{Object.entries(tabs).map(([key,label])=><button key={key} aria-pressed={tab===key} onClick={()=>setParams({tab:key})}>{label}</button>)}</div>
     {error&&<p role="alert">{error}</p>}
     {['plan','review'].includes(tab)&&<>
       <section className="pl-term"><div><div className="pl-row"><CalendarDays size={20}/>
@@ -139,12 +130,9 @@ export default function Growth() {
         <div><b>{r.title}</b><p>{[r.data.area,(r.data.current||r.data.target)&&((r.data.current||'待填')+' → '+(r.data.target||'待填')),r.data.due,r.data.hours&&r.data.hours+' 小时/周',r.data.carried&&'已转至 '+r.data.carried].filter(Boolean).join('　')}</p><small>{r.data.note}</small></div>
         <button className="btn sm" onClick={()=>begin('goal',r)}>调整</button>
         {tab==='review'&&!r.data.done&&<button className="btn sm" disabled={busy} onClick={()=>carry(r)}>结转</button>}</div>)}
-      {tab==='review'?<div className="card"><h3>学期总结</h3><p>{semester?.data.summary||'回顾实际完成值、缺少的证明和下学期的重点。'}</p>
-        <button className="btn" onClick={()=>begin('semester',semester)}>填写复盘</button></div>:
-        <><h2>接下来要做</h2><Deadlines rows={rows} limit={6}/></>}
+      {tab==='review'&&<div className="card"><h3>学期总结</h3><p>{semester?.data.summary||'回顾实际完成值、缺少的证明和下学期的重点。'}</p>
+        <button className="btn" onClick={()=>begin('semester',semester)}>填写复盘</button></div>}
     </>}
-    {tab==='calendar'&&<Deadlines rows={rows}/>}
-    {tab==='coach'&&<GrowthCoach rows={rows} term={term} reload={reload}/>}
     {tab==='policy'&&<>
       <GrowthImport textMode fields={{clause:'条款原文'}} onRows={pages=>run(()=>batchGrowth(pages.map(page=>({
         kind:'policy',title:page.source||'待核对条款',data:{...page,active:false,school:profileMap.undergrad_school,major:profileMap.major}
@@ -158,7 +146,7 @@ export default function Growth() {
         return <section className="card" key={r.id}>
           <div className="pl-row"><h3>{r.title}</h3><b>{d.active?'已核对':'待核对'}</b>
             <button className="btn sm" onClick={()=>begin('policy',r)}>核对原文</button>
-            <Link to={'/growth?tab=coach&select='+r.id}>AI 解读</Link></div>
+            <Link to={'/ai?role=学业分析&select='+r.id}>AI 解读</Link></div>
           <p>{[d.school,d.college,d.major,d.year,d.issuer,d.source].filter(Boolean).join(' · ')}</p>
           <p className="pl-text">{d.clause}</p>
           {d.materialId&&<a download href={fileUrl('/api/materials/'+d.materialId+'/file?version='+d.versionId)}>查看原件 · 版本 {d.versionId}</a>}
