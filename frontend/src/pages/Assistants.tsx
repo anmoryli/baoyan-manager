@@ -251,9 +251,9 @@ export default function Assistants(){
           </div>
           <div className="advisor-dock">
           {!pinned&&<button className="btn sm soft back-latest" onClick={()=>setPinned(true)}>回到最新</button>}
-          {running&&!stopping&&last?.pending&&<div className="hub-pending"><b>外部工具请求 · {last.pending.server} / {last.pending.tool}</b>
-            <p>{last.pending.url}</p><pre>{JSON.stringify(last.pending.arguments,null,2)}</pre>
-            <p>允许后会向该服务发送以上参数，结果将返回当前模型。拒绝或超时后跳过本次调用。</p>
+          {running&&!stopping&&last?.pending&&<div className="hub-pending"><b>{last.pending.server==='本机'?'本机工具请求':'外部工具请求'} · {last.pending.server} / {last.pending.tool}</b>
+            {last.pending.url&&<p>{last.pending.url}</p>}<pre>{JSON.stringify(last.pending.arguments,null,2)}</pre>
+            <p>{last.pending.server==='本机'?'允许后在本机执行以上操作，结果将返回当前模型。拒绝或超时后跳过本次调用。':'允许后会向该服务发送以上参数，结果将返回当前模型。拒绝或超时后跳过本次调用。'}</p>
             {[true,false].map(v=><button className="btn" key={String(v)} disabled={busy} onClick={()=>run(()=>api('/api/assistant/runs/'+live,{body:{ticket:last.pending?.ticket,approved:v}}))}>{v?'仅允许这次':'拒绝'}</button>)}</div>}
           {running&&queued&&!!(queued.steer.length+queued.followup.length)&&<div className="hub-queue" aria-live="polite">
             {queued.steer.map((value,i)=><p key={'s'+i}><b>待插话</b>{value}</p>)}

@@ -10,7 +10,7 @@ from datetime import date
 
 from .. import db
 from . import assistant_workflow
-from . import assistant_context, assistant_writer, assistant_stream, assistant_tools, mcp_client, memory, model_profiles
+from . import assistant_context, assistant_writer, assistant_stream, assistant_tools, assistant_local, mcp_client, memory, model_profiles
 
 _live = {}
 _lock = threading.RLock()
@@ -167,6 +167,7 @@ class Turn:
         self.text = data["text"]
         self.cfg = cfg
         self.tools = tools
+        self.local_tools = assistant_local.tools(self.role)
         self.direct = data.get("direct") is True
         self.archive = data.get("archive", []) if self.direct else []
         self.question = data.get("question") or self.text
@@ -204,17 +205,8 @@ class Turn:
         if time.monotonic() - self.flushed > 0.12:
             self.flush()
 
-    async def invoke(self, call, item):
-        fn = call["function"]
-        name = fn["name"]
-        if name == "memory_write":
-            return await assistant_writer.write(self, call)
-        if name=="lookup_student_records" and self.direct and self.role=="综合规划":
-            return self.lookup(fn["arguments"])
-        if name not in {t["function"]["name"] for t in self.tools}:
-            raise ValueError("模型请求了本轮未授权的工具")
-        args = json.loads(fn["arguments"] or "{}")
-        preview = mcp_client.preview(self.user, name, args)
+    async def _approve(self, preview):
+        """统一的逐次确认。批准返回 True，拒绝或超时返回 False。"""
         # 每次请求独立确认，过期的按钮无法批准下一次操作。
         with _lock:
             self.check()
@@ -226,7 +218,83 @@ class Turn:
         with _lock:
             self.pending = None
         self.check()
-        if not self.decision:
+        return bool(self.decision)
+
+    def run_local(self, call, item):
+        """执行本机只读工具。参数或权限有误时返回错误对象，不抛给模型链路。"""
+        fn = call["function"]
+        name = fn["name"]
+        label = assistant_local.LABELS.get(name, name)
+        item["index"] = len(self.trace)
+        self.trace.append(label + " · 正在查询")
+        self.flush()
+        try:
+            args = json.loads(fn["arguments"] or "{}")
+            result = assistant_local.run(self.user, self.role, name, args, self.cancel, self.extra_files)
+        except (ValueError, PermissionError) as exc:
+            self.trace[item["index"]] = f"{label} · 未执行：{exc}"
+            self.flush()
+            return db.jdumps({"error": str(exc)}, ensure_ascii=False)
+        self.trace[item["index"]] = f"{label} · 已完成"
+        self.flush()
+        return db.jdumps(result)
+
+    async def confirm_memory(self, call, item):
+        fn = call["function"]
+        args = json.loads(fn["arguments"] or "{}")
+        item["index"] = len(self.trace)
+        self.trace.append("记忆写入 · 正在等待确认")
+        self.flush()
+        if not await self._approve({"server": "本机", "tool": "记忆写入", "arguments": args}):
+            self.trace[item["index"]] = "记忆写入 · 已拒绝或超时"
+            self.flush()
+            return "学生拒绝了这次写入，本轮不保存长期记忆。"
+        return await assistant_writer.write(self, call)
+
+    async def confirm_export(self, call, item):
+        fn = call["function"]
+        args = json.loads(fn["arguments"] or "{}")
+        item["index"] = len(self.trace)
+        self.trace.append("合并导出 · 正在等待确认")
+        self.flush()
+        if not await self._approve({"server": "本机", "tool": "合并导出", "arguments": args}):
+            self.trace[item["index"]] = "合并导出 · 已拒绝或超时"
+            self.flush()
+            return "学生拒绝了这次导出，请直接依据已有资料作答。"
+        try:
+            output = assistant_workflow.output_path(self.user, self.id)
+            output.parent.mkdir(parents=True, exist_ok=True)
+            result = assistant_local.export(self.user, self.role, args, output,
+                                            self.cancel, self.extra_files)
+        except (ValueError, PermissionError, FileExistsError) as exc:
+            self.trace[item["index"]] = f"合并导出 · 失败：{exc}"
+            self.flush()
+            return db.jdumps({"error": str(exc)}, ensure_ascii=False)
+        self.state["workflow"] = dict(
+            kind="bundle", pdf=True, pages=result["pages"], draft=result["draft"],
+            missing=result["缺项"], warnings=result["警告"], items=result["items"],
+            sources=[result["来源"]])
+        self.trace[item["index"]] = f"合并导出 · 已完成 · {result['pages']} 页"
+        self.flush()
+        return db.jdumps({"来源": result["来源"], "pages": result["pages"],
+                          "draft": result["draft"], "缺项": result["缺项"]})
+
+    async def invoke(self, call, item):
+        fn = call["function"]
+        name = fn["name"]
+        if name == "memory_write":
+            return await self.confirm_memory(call, item)
+        if name == "export_materials":
+            return await self.confirm_export(call, item)
+        if name in assistant_local.LOCAL_ROLES:
+            return self.run_local(call, item)
+        if name=="lookup_student_records" and self.direct and self.role=="综合规划":
+            return self.lookup(fn["arguments"])
+        if name not in {t["function"]["name"] for t in self.tools}:
+            raise ValueError("模型请求了本轮未授权的工具")
+        args = json.loads(fn["arguments"] or "{}")
+        preview = mcp_client.preview(self.user, name, args)
+        if not await self._approve(preview):
             self.trace.append(preview["tool"] + " · 已拒绝或超时")
             self.flush()
             return "学生拒绝了这次调用，请直接依据已有资料作答。"
@@ -312,6 +380,9 @@ class Turn:
         tools = assistant_writer.tools(self, self.tools)
         if planning and not plain:
             tools = [*tools,assistant_tools.LOOKUP]
+        # 本机工具只在智能体直接对话且模型支持原生工具调用时下发，普通聊天仍走文字协议。
+        if self.direct and not plain and self.cfg.get("mode")=="native":
+            tools = [*tools,*self.local_tools]
         rounds = 0
         while True:
             self.check()
@@ -327,8 +398,8 @@ class Turn:
                 if rounds >= 4:
                     raise RuntimeError("已达到本轮工具调用上限")
                 # 一轮原生响应可能同时请求多次读取，整批先检查再执行。
-                reads = sum(c["name"]=="lookup_student_records" for c in self.state["calls"])
-                if reads+sum(c["function"]["name"]=="lookup_student_records" for c in calls)>4:
+                reads = sum(c["name"] in assistant_local.PERSONAL_RECORD_TOOLS for c in self.state["calls"])
+                if reads+sum(c["function"]["name"] in assistant_local.PERSONAL_RECORD_TOOLS for c in calls)>4:
                     raise RuntimeError("本次提问最多查询四次个人记录，请缩小范围")
                 rounds += 1
                 if plain:
