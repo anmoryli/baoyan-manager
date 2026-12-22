@@ -87,10 +87,10 @@ def page_context(context):
 
 LOOKUP = {"type":"function","function":{
     "name":"lookup_student_records",
-    "description":"仅当本人问题需要查个人记录时调用。日程查指定日起最多31天未完成事项，申请查在办进度，记忆查与本人提问相关的偏好。普通聊天和公共知识直接回答。",
+    "description":"只查本人问题所需的记录。日程支持 start、days、keyword，申请只支持 keyword，记忆只传 source。查今天日程用 {\"source\":\"日程\",\"days\":1}。询问如何制定计划等通用问题直接回答。",
     "parameters":{"type":"object","properties":{
         "source":{"type":"string","enum":["日程","申请","记忆"]},
-        "start":{"type":"string","description":"日程起始日期，默认今天"},
+        "start":{"type":"string","description":"日程起始日期 YYYY-MM-DD，省略表示今天"},
         "days":{"type":"integer","minimum":1,"maximum":31,"description":"默认7天"},
         "keyword":{"type":"string","description":"用户原话里的学校或事项关键词"}},
         "required":["source"],"additionalProperties":False}}}
@@ -102,6 +102,11 @@ def lookup(user, question, args):
     if not isinstance(args,dict) or set(args)-{"source","start","days","keyword"}:
         raise ValueError("查询参数不正确")
     source = args.get("source")
+    # 不支持的筛选条件必须先报错，否则按日期查一条申请可能返回整个列表。
+    if source!="日程" and ("start" in args or "days" in args):
+        raise ValueError("只有日程支持日期筛选，请说明申请或记忆查询无法按日期过滤")
+    if source=="记忆" and "keyword" in args:
+        raise ValueError("记忆按本人原话检索，请省略关键词")
     word = args.get("keyword","")
     if not isinstance(word,str) or len(word)>40 or word not in question:
         raise ValueError("关键词需要取自当前问题")
@@ -116,7 +121,9 @@ def lookup(user, question, args):
     if source!="日程" or type(days)!=int or not 1<=days<=31:
         raise ValueError("请指定资料类型，日程范围为1到31天")
     try:
-        start = date.fromisoformat(args["start"]) if args.get("start") else date.today()
+        start = date.fromisoformat(args["start"]) if "start" in args else date.today()
+        if "start" in args and args["start"]!=start.isoformat():
+            raise ValueError
         end = start + timedelta(days=days)
     except (ValueError,TypeError,OverflowError):
         raise ValueError("请提供有效的日程起始日期") from None

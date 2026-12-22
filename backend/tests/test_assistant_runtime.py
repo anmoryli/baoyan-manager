@@ -200,6 +200,38 @@ def test_scoped_lookup(client,local_model,monkeypatch,mode):
     assert "查询日程 · 1 条" in row["trace"]
 
 
+def test_plain_lookup_sequence(client,local_model,monkeypatch):
+    from byq.services import assistant_runtime, assistant_stream
+    owner,_ = local_model
+    cfg = assistant_runtime._model(owner,"")
+    monkeypatch.setattr(assistant_runtime,"_model",lambda *a:dict(cfg,mode="json_local"))
+    prompts = []
+    async def complete(cfg,messages,tools,token):
+        if "长期记忆意图判断" in messages[0]["content"]:
+            token('{"facts":[]}')
+            return []
+        prompts.append(messages[-1]["content"])
+        if len(prompts)<=2:
+            token("BYQ_")
+            token("QUERY "+json.dumps({"source":["日程","申请"][len(prompts)-1]}))
+        else:
+            token("已核对两项")
+        return []
+    monkeypatch.setattr(assistant_stream,"complete",complete)
+    row = until(client,direct(client,"综合规划","对照我这周的日程和在办申请"))
+    assert row["answer"]=="已核对两项"
+    assert [s.split(" · ")[0] for s in row["trace"] if s.startswith("查询")]==["查询日程","查询申请"]
+
+
+@pytest.mark.parametrize("args",[
+    dict(source="申请",days=1),dict(source="记忆",keyword="比赛"),
+    dict(source="日程",start=False),dict(source="日程",start=""),
+])
+def test_query_cannot_silently_widen_scope(client,args):
+    with pytest.raises(ValueError):
+        assistant_tools.lookup("test-local","查比赛",args)
+
+
 def test_direct_memory_and_privacy(client, local_model):
     _, received = local_model
     row = until(client, direct(client, "学业分析", "我的目标绩点3.87", text="伪造正文"))
