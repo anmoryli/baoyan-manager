@@ -268,7 +268,7 @@ def test_reminder_failure_retry(client, clean_db, mail):
     smtp, _mem = mail
     now = datetime.now()
     schedule.create_event({"kind": "报名截止", "title": "丁大学报名截止", "starts_at": (now + timedelta(minutes=30)).isoformat(timespec="minutes"), "remind_offsets": [60]})
-    smtp.stop()
+    smtp.fail = True
     stats = reminders.scan()
     assert stats["failed"] == 1
     log = reminders.logs()[0]

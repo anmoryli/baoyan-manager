@@ -25,8 +25,21 @@ from byq.services import sync
 from tests.fakes import make_memory_keyring
 
 OPS_DIR = Path(__file__).resolve().parents[2] / "ops-backend"
-# Windows 用启动测试的解释器，避免执行随源码带来的 Unix 文件。
-OPS_PY = Path(sys.executable) if os.name == "nt" else OPS_DIR / ".venv" / "bin" / "python"
+
+
+def _ops_python() -> Path:
+    # 随源码带来的 .venv 可能是别的系统的解释器，执行不了就退回当前解释器。
+    candidate = OPS_DIR / ".venv" / "bin" / "python"
+    if os.name != "nt" and candidate.exists():
+        try:
+            subprocess.run([str(candidate), "-c", "pass"], capture_output=True, timeout=10)
+            return candidate
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return Path(sys.executable)
+
+
+OPS_PY = _ops_python()
 SECRET = "独角兽验证短语ZQ7X9阿尔法七七四十九"
 
 
@@ -214,7 +227,8 @@ def test_sync_end_to_end(client, clean_db, ops_server, monkeypatch):
 
 def test_email_login(client, clean_db, tmp_path, monkeypatch):
     """本地接口转发给真实后台应用，只替换邮件投递和网络传输。"""
-    monkeypatch.setattr("byq.services.devices.login_headers", lambda: {"X-Device-Key": "test"})
+    import base64
+    monkeypatch.setattr("byq.services.devices.login_headers", lambda: {"X-Device-Key": base64.b64encode(b"test-device-key".ljust(32, b"\0")).decode()})
     import keyring
     from types import SimpleNamespace
     monkeypatch.syspath_prepend(str(OPS_DIR))
