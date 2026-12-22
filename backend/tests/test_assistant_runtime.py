@@ -51,9 +51,14 @@ def local_model(client, clean_db):
                 if "暂停" in body["messages"][-1]["content"]:
                     wait.wait(6)
             elif body.get("tools") and len(body["messages"]) == 2:
-                name = body["tools"][0]["function"]["name"]
-                frame(tool_calls=[dict(index=0, id="test", function=dict(name=name, arguments='{"q":"'))])
-                frame(tool_calls=[dict(index=0, function=dict(arguments='目录"}'))])
+                # 只有外部 MCP 工具才在这里自动调用；本机工具由专门用例驱动，避免普通问题被塞进工具确认。
+                mcp = [t for t in body["tools"] if t["function"]["name"].startswith("mcp_")]
+                if mcp:
+                    name = mcp[0]["function"]["name"]
+                    frame(tool_calls=[dict(index=0, id="test", function=dict(name=name, arguments='{"q":"'))])
+                    frame(tool_calls=[dict(index=0, function=dict(arguments='目录"}'))])
+                else:
+                    frame(content="已收到")
             else:
                 frame(content="已收到")
                 if "暂停" in body["messages"][-1]["content"]:
@@ -390,3 +395,184 @@ def test_recover_interrupted_batch(clean_db):
     row = runtime.detail(key, key)
     assert row["status"] == "cancelled"
     assert row["trace"] == ["查询 · 已发出，结果未知", "提交 · 未提交"]
+
+
+def fake_complete(*steps):
+    """按顺序返回工具调用或文本；记忆提取统一返回空。"""
+    seq = iter(steps)
+
+    async def complete(cfg, messages, tools, token):
+        if "长期记忆意图判断" in messages[0]["content"]:
+            token('{"facts":[]}')
+            return []
+        step = next(seq, None)
+        if step is None:
+            token("已收到")
+            return []
+        if isinstance(step, str):
+            token(step)
+            return []
+        name, args = step
+        return [dict(id=uuid4().hex, type="function",
+                     function=dict(name=name, arguments=json.dumps(args, ensure_ascii=False)))]
+    return complete
+
+
+def test_local_tools_delivered(client, local_model):
+    # 本机工具要随模型请求下发，模型才看得见。
+    _, received = local_model
+    row = until(client, direct(client, "综合规划", "你好，什么是推免？"))
+    assert row["status"] == "done"
+    names = {t["function"]["name"] for t in received[-1][1]["tools"]}
+    assert {"get_grades", "get_rank", "get_application_progress", "get_profile_status"} <= names
+
+
+def test_local_readonly_tool(client, local_model, monkeypatch):
+    from byq.services import assistant_stream
+    owner, _ = local_model
+    client.post("/api/growth", json={"items": [{"kind": "course", "title": "高等数学", "data": {"name": "高等数学", "credit": 4, "score": 90, "gpa": 4.0}}]})
+    monkeypatch.setattr(assistant_stream, "complete", fake_complete(("get_grades", {})))
+    row = until(client, direct(client, "学业分析", "我的学业情况怎么样"))
+    assert row["status"] == "done" and row["answer"] == "已收到"
+    assert "查询成绩 · 已完成" in row["trace"]
+
+
+def test_local_tool_results(client, clean_db, monkeypatch):
+    from byq.services import assistant_local, profile_extract
+    db.set_setting("ops_user_id", "local-user")
+    client.post("/api/growth", json={"items": [{"kind": "course", "title": "高等数学", "data": {"name": "高等数学", "credit": 4, "score": 90, "gpa": 4.0}}]})
+    monkeypatch.setattr(profile_extract, "profile", lambda: {
+        "undergrad_school": "示例大学", "major": "计算机", "rank": "2", "rank_total": "100",
+        "grad_year": "2027", "qualification": "", "gpa": ""})
+    grades = assistant_local.run("local-user", "学业分析", "get_grades", {})
+    assert grades["gpa"] is not None
+    assert assistant_local.run("local-user", "综合规划", "get_rank", {})["排名比例"] == 2.0
+    assert "推免资格" in assistant_local.run("local-user", "综合规划", "get_profile_status", {})["待补充"]
+    with pytest.raises(PermissionError):
+        assistant_local.run("local-user", "心理支持", "get_grades", {})
+
+
+def test_local_tool_budget(client, local_model, monkeypatch):
+    from byq.services import assistant_stream
+
+    async def batch(*args):
+        return [dict(id=str(i), function=dict(name="get_grades", arguments="{}")) for i in range(5)]
+
+    monkeypatch.setattr(assistant_stream, "complete", batch)
+    row = until(client, direct(client, "学业分析", "我的成绩"))
+    assert row["status"] == "failed" and "最多查询四次" in row["error"]
+
+
+def test_local_policy_tool(client, clean_db, monkeypatch):
+    from byq.services import assistant_local, official_lookup, profile_extract
+    db.set_setting("ops_user_id", "policy-user")
+    monkeypatch.setattr(profile_extract, "profile", lambda: {"undergrad_school": "西南民族大学", "major": "计算机"})
+
+    def search(school, **kw):
+        assert kw["purpose"] == "policy"
+        return [dict(school="西南民族大学", title="推免细则", url="https://x.edu.cn",
+                     year=2026, stage="预推免", text="必修课程成绩全部合格。")]
+
+    monkeypatch.setattr(official_lookup, "search", search)
+    result = assistant_local.run("policy-user", "综合规划", "get_policy", {})
+    assert result["学校"] == "西南民族大学" and result["通知"][0]["原文"]
+
+
+def test_local_positioning_tool(client, clean_db, monkeypatch):
+    from byq.services import assistant_local, conditions, notices, official_lookup, positioning, profile_extract
+    db.set_setting("ops_user_id", "pos-user")
+    notice = dict(school="示例大学", title="示例大学接收推免生公告", url="https://example.edu.cn",
+                  year=2027, verified=True, apply_end="2099-09-30", stage="预推免",
+                  text="专业排名前10%。", is_aggregator=False)
+    monkeypatch.setattr(profile_extract, "profile", lambda: {
+        "major": "计算机", "rank": "2", "rank_total": "100", "undergrad_school": "示例大学"})
+    monkeypatch.setattr(notices, "search", lambda *a, **kw: {"items": [notice]})
+    monkeypatch.setattr(official_lookup, "_matches", lambda *a: True)
+    monkeypatch.setattr(official_lookup, "_official", lambda *a: True)
+    monkeypatch.setattr(official_lookup, "verify", lambda n, cancel=None: n)
+    monkeypatch.setattr(conditions, "compare", lambda *a, **kw: {
+        "status": "符合硬性条件", "summary": "ok", "missing_evidence": []})
+    monkeypatch.setattr(positioning, "assess", lambda *a, **kw: ("冲刺", "原因"))
+    result = assistant_local.run("pos-user", "保研定位", "get_positioning", {})
+    assert result["候选"][0]["学校"] == "示例大学"
+
+
+def test_local_match_tool(client, clean_db, monkeypatch):
+    from byq.services import assistant_local, official_lookup
+    db.set_setting("ops_user_id", "match-user")
+    notice = dict(school="示例大学", college="计算机学院", title="通知", url="https://example.edu.cn",
+                  year=2027, verified=True, stage="预推免", materials=["个人简历"], text="")
+    monkeypatch.setattr(official_lookup, "search", lambda *a, **kw: [notice])
+    result = assistant_local.run("match-user", "综合规划", "match_materials", {"school": "示例大学"})
+    assert result["依据"] == "通知" and result["缺项"] == ["简历"] and result["草稿"]
+
+
+def _prepare_export(client, local_model, monkeypatch, tmp_path):
+    from byq.services import assistant_stream, official_lookup, materials
+    from tests.conftest import make_pdf
+    path = tmp_path / "简历.pdf"
+    make_pdf(path, ["cv"])
+    materials.import_material(path, path.name, category="简历", scope_type="general", sync=True)
+    notice = dict(school="示例大学", college="计算机学院", title="通知", url="https://example.edu.cn",
+                  year=2027, verified=True, stage="预推免", materials=["个人简历"], text="")
+    monkeypatch.setattr(official_lookup, "search", lambda *a, **kw: [notice])
+    monkeypatch.setattr(assistant_stream, "complete",
+                        fake_complete(("export_materials", {"school": "示例大学"})))
+    return direct(client, "综合规划", "示例大学怎么样")
+
+
+def test_export_confirmation_reject(client, local_model, monkeypatch, tmp_path):
+    run = _prepare_export(client, local_model, monkeypatch, tmp_path)
+    pending = until(client, run, lambda r: r.get("pending"))["pending"]
+    assert pending["server"] == "本机" and pending["tool"] == "合并导出"
+    assert client.post(run, json=dict(ticket=pending["ticket"], approved=False)).status_code == 200
+    row = until(client, run)
+    assert row["status"] == "done" and not row.get("workflow")
+    assert client.get(run + "/pdf").status_code == 404
+
+
+def test_export_confirmation_approve(client, local_model, monkeypatch, tmp_path):
+    run = _prepare_export(client, local_model, monkeypatch, tmp_path)
+    pending = until(client, run, lambda r: r.get("pending"))["pending"]
+    assert client.post(run, json=dict(ticket=pending["ticket"], approved=True)).status_code == 200
+    row = until(client, run)
+    assert row["workflow"]["pdf"] and row["workflow"]["pages"] == 1
+    assert client.get(run + "/pdf").status_code == 200
+
+
+def test_memory_write_confirmation(client, local_model, monkeypatch):
+    from byq.services import assistant_stream, memory
+    owner, _ = local_model
+    monkeypatch.setattr(assistant_stream, "complete",
+                        fake_complete(("memory_write", {"text": "目标绩点3.8"})))
+    run = direct(client, "综合规划", "我的目标绩点是3.8")
+    pending = until(client, run, lambda r: r.get("pending"))["pending"]
+    assert pending["server"] == "本机" and pending["tool"] == "记忆写入"
+    assert client.post(run, json=dict(ticket=pending["ticket"], approved=False)).status_code == 200
+    row = until(client, run)
+    assert row["status"] == "done"
+    # 自动提取是另一条路，这里只验证模型主动发起的写入被拒绝。
+    assert "记忆写入 · 已拒绝或超时" in row["trace"]
+
+
+def test_memory_write_approved(client, local_model, monkeypatch):
+    from byq.services import assistant_stream, memory
+    owner, _ = local_model
+
+    async def complete(cfg, messages, tools, token):
+        if "长期记忆意图判断" in messages[0]["content"]:
+            token('{"facts":[{"title":"目标绩点","content":"3.8","kind":"preference",'
+                  '"explicit":true,"importance":1,"quote":"我的目标绩点是3.8"}]}')
+            return []
+        if not any(m.get("role") == "tool" for m in messages):
+            return [dict(id="m1", type="function",
+                         function=dict(name="memory_write", arguments='{"text":"目标绩点3.8"}'))]
+        token("已收到")
+        return []
+
+    monkeypatch.setattr(assistant_stream, "complete", complete)
+    run = direct(client, "综合规划", "我的目标绩点是3.8")
+    pending = until(client, run, lambda r: r.get("pending"))["pending"]
+    assert client.post(run, json=dict(ticket=pending["ticket"], approved=True)).status_code == 200
+    assert until(client, run)["status"] == "done"
+    assert [r["content"] for r in memory.search(owner, enabled_only=True)] == ["3.8"]
