@@ -232,6 +232,29 @@ def test_query_cannot_silently_widen_scope(client,args):
         assistant_tools.lookup("test-local","查比赛",args)
 
 
+def test_query_limit_is_visible(client, local_model):
+    _,received = local_model
+    for i in range(13):
+        db.execute("INSERT INTO tasks(stage,title,due_date,created_at) VALUES('测试',?,'2026-12-31',?)",
+                   (f"面试{i:02}",db.now_iso()))
+    row = until(client,direct(client,"综合规划","查跨年日程"))
+    result = json.loads(received[-1][1]["messages"][-1]["content"])
+    assert result["还有更多"] and len(result["记录"])==12
+    assert "面试12" not in str(received)
+    assert "查询日程 · 12 条（还有更多）" in row["trace"]
+
+
+def test_batch_read_limit(client,local_model,monkeypatch):
+    from byq.services import assistant_stream
+    async def batch(*args):
+        return [dict(id=str(i),function=dict(name="lookup_student_records",arguments='{"source":"申请"}'))
+                for i in range(5)]
+    monkeypatch.setattr(assistant_stream,"complete",batch)
+    row = until(client,direct(client,"综合规划","对照几个院系的申请"))
+    assert row["status"]=="failed" and "最多查询四次" in row["error"]
+    assert not any(s.startswith("查询申请") for s in row["trace"])
+
+
 def test_direct_memory_and_privacy(client, local_model):
     _, received = local_model
     row = until(client, direct(client, "学业分析", "我的目标绩点3.87", text="伪造正文"))

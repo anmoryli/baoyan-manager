@@ -96,6 +96,9 @@ LOOKUP = {"type":"function","function":{
         "required":["source"],"additionalProperties":False}}}
 
 
+QUERY_LIMITS = {"日程":12,"申请":8,"记忆":4}
+
+
 def lookup(user, question, args):
     # 模型只选查询条件，账号、可见字段和数量由本机决定。
     from . import assistant_context
@@ -110,13 +113,17 @@ def lookup(user, question, args):
     word = args.get("keyword","")
     if not isinstance(word,str) or len(word)>40 or word not in question:
         raise ValueError("关键词需要取自当前问题")
+    if not isinstance(source,str) or source not in QUERY_LIMITS:
+        raise ValueError("请选择日程、申请或记忆")
+    # 多取一条判断是否截断，额外记录留在本机。
+    take = QUERY_LIMITS[source]+1
     if source=="记忆":
-        return [{"主题":r["title"],"内容":r["content"][:300]} for r in assistant_context.recall(user,question)[:4]]
+        return [{"主题":r["title"],"内容":r["content"][:300]} for r in assistant_context.recall(user,question)[:take]]
     if source=="申请":
         return db.q("""SELECT s.name AS school,c.name AS college,p.name AS program,a.batch,a.status,a.deadline
           FROM applications a JOIN programs p ON p.id=a.program_id JOIN colleges c ON c.id=p.college_id
           JOIN schools s ON s.id=c.school_id WHERE a.archived=0 AND instr(s.name||c.name||p.name,?)>0
-          ORDER BY a.deadline IS NULL,a.deadline LIMIT 8""",(word,))
+          ORDER BY a.deadline IS NULL,a.deadline,a.id LIMIT ?""",(word,take))
     days = args.get("days",7)
     if source!="日程" or type(days)!=int or not 1<=days<=31:
         raise ValueError("请指定资料类型，日程范围为1到31天")
@@ -133,8 +140,8 @@ def lookup(user, question, args):
         UNION ALL SELECT title,due_date FROM tasks WHERE status!='done'
         UNION ALL SELECT title,json_extract(data,'$.due') FROM growth_records
           WHERE owner=? AND kind='goal' AND NOT coalesce(json_extract(data,'$.done'),0)
-        ) WHERE due>=? AND due<? AND instr(title,?)>0 ORDER BY due LIMIT 12""",
-        (user,start.isoformat(),end.isoformat(),word))
+        ) WHERE due>=? AND due<? AND instr(title,?)>0 ORDER BY due,title LIMIT ?""",
+        (user,start.isoformat(),end.isoformat(),word,take))
 
 
 def read(user, role, name, keyword=""):
